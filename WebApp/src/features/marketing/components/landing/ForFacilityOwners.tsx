@@ -1,6 +1,6 @@
 import { ArrowRight } from '@phosphor-icons/react';
 
-import { Lede, Section, SectionTitle } from './LandingScroll';
+import { Eyebrow, Lede, Section, SectionTitle } from './LandingScroll';
 
 /** The daily problems an owner names first, and what SportVenue replaces each one with. */
 const CHANGES = [
@@ -17,6 +17,7 @@ export function ForFacilityOwners() {
   return (
     <Section id="owners" bandClassName="border-y border-border bg-surface" className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
       <div className="flex flex-col gap-4">
+        <Eyebrow>For owners</Eyebrow>
         <SectionTitle>Built for the people who run the venue.</SectionTitle>
         <Lede>Players get a booking app. You get the back office that keeps the courts full and the books straight.</Lede>
         <p className="max-w-[58ch] t-body-md text-text-subtle">

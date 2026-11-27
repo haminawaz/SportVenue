@@ -3,6 +3,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Href } from '@/navigation/routes';
+import { useTheme } from '@/theme/ThemeProvider';
+import BlurText from '@/ui/bits/BlurText';
+import ShinyText from '@/ui/bits/ShinyText';
 import { cn } from '@/ui/cn';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
@@ -87,12 +90,35 @@ export function Section({ id, children, className, bandClassName }: SectionProps
   );
 }
 
-/** Section headline on the marketing scale. */
-export function SectionTitle({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
+/**
+ * Section headline on the marketing scale. Its words come into focus one after
+ * another the first time it scrolls into view (React Bits BlurText). The words
+ * are the real text, so it reads and wraps as a sentence; reduced motion shows
+ * it at once.
+ */
+export function SectionTitle({ children, className, id }: { children: string; className?: string; id?: string }) {
   return (
     <h2 id={id} className={cn('max-w-[22ch] font-display text-[32px] leading-[1.08] font-normal tracking-[-0.02em] text-balance text-text sm:text-[40px] lg:text-[46px]', className)}>
-      {children}
+      <BlurText as="span" text={children} animateBy="words" direction="bottom" delay={55} stepDuration={0.32} blur={8} distance={14} threshold={0.4} />
     </h2>
+  );
+}
+
+/** Text and shine colours per scheme: ShinyText mixes real colours, so these mirror --text-muted and --accent. */
+const EYEBROW = { light: { color: '#45433f', shine: '#0b7a4b' }, dark: { color: '#cfcac3', shine: '#3dd68c' } };
+
+/**
+ * Small label over a section headline (the same words as the nav link), with
+ * one slow shine the first time it comes into view (React Bits ShinyText).
+ */
+export function Eyebrow({ children }: { children: string }) {
+  const { scheme } = useTheme();
+  const c = EYEBROW[scheme === 'dark' ? 'dark' : 'light'];
+  return (
+    <p className="flex items-center gap-2">
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent-decor" />
+      <ShinyText text={children} trigger="view" color={c.color} shineColor={c.shine} speed={2.2} shineWidth={30} className="t-caption-uppercase" />
+    </p>
   );
 }
 

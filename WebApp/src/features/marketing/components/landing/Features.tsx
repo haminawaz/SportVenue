@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type 
 import { cn } from '@/ui/cn';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
-import { Lede, Section, SectionTitle } from './LandingScroll';
+import { Eyebrow, Lede, Section, SectionTitle } from './LandingScroll';
 import { ProductShot, SHOT_FRAME, type ShotName } from './ProductShot';
 
 type Feature = { key: ShotName; tab: string; title: string; body: string; alt: string };
@@ -122,6 +122,7 @@ export function Features() {
   return (
     <Section id="features" className="gap-12 lg:gap-16">
       <div className="flex flex-col gap-4">
+        <Eyebrow>Product</Eyebrow>
         <SectionTitle>One app for the courts, the counter and the books.</SectionTitle>
         <Lede>Each part of SportVenue does one job you already do today, without the spreadsheet or the chat thread.</Lede>
       </div>
