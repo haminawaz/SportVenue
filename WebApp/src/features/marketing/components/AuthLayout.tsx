@@ -8,6 +8,7 @@ import { routes } from '@/navigation/routes';
 import { useTheme } from '@/theme/ThemeProvider';
 import { notePush, useAppRouter } from '@/navigation/useAppRouter';
 import { AppText } from '@/ui/AppText';
+import { cn } from '@/ui/cn';
 import { useDocumentTitle } from '@/ui/Page';
 
 import { BrandMark } from './BrandMark';
@@ -37,6 +38,8 @@ type AuthLayoutProps = {
   points?: string[];
   /** The form went through: the mascot cheers. */
   cheer?: boolean;
+  /** A wider form column, for a longer form laid out two fields a row (sign-up), so it stays one screen tall like log in. */
+  wide?: boolean;
   children: ReactNode;
 };
 
@@ -44,9 +47,11 @@ type AuthLayoutProps = {
  * Frame for the signed-out screens (log in, get started, password help). On
  * desktop an ink brand panel with the mascot, the title and points sits beside
  * the form; on smaller screens the mascot is a banner above the title. The
- * mascot reacts to the form in <main>. Only one mascot is ever mounted.
+ * mascot reacts to the form in <main>. Only one mascot is ever mounted. The
+ * desktop panel is exactly one screen tall and stays put, so a form that runs
+ * longer than the screen never stretches it.
  */
-export function AuthLayout({ eyebrow, title, lead, points, cheer, children }: AuthLayoutProps) {
+export function AuthLayout({ eyebrow, title, lead, points, cheer, wide, children }: AuthLayoutProps) {
   const router = useAppRouter();
   const { scheme } = useTheme();
   const desktop = useDesktop();
@@ -88,7 +93,7 @@ export function AuthLayout({ eyebrow, title, lead, points, cheer, children }: Au
 
   return (
     <div className="grid min-h-dvh bg-background lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <aside className="hidden flex-col justify-between bg-ink p-10 text-on-ink lg:flex xl:p-14">
+      <aside className="hidden flex-col justify-between overflow-hidden bg-ink p-10 text-on-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start xl:p-14">
         <Link href={routes.welcome} aria-label="SportVenue home" className="self-start">
           <BrandMark size={32} onInk />
         </Link>
@@ -116,7 +121,7 @@ export function AuthLayout({ eyebrow, title, lead, points, cheer, children }: Au
           </Link>
         </div>
         {!desktop && <AuthMascot tone={scheme === 'dark' ? 'dark' : 'light'} watch={formArea} cheer={cheer} className="mt-2 h-44 sm:h-56" />}
-        <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center gap-6 py-8">
+        <div className={cn('mx-auto flex w-full flex-1 flex-col justify-center gap-6', wide ? 'max-w-150 py-4' : 'max-w-[440px] py-8')}>
           {!desktop && <div className="text-text">{intro}</div>}
           <div className="flex animate-rise flex-col gap-5">{children}</div>
         </div>

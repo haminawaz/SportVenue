@@ -128,16 +128,16 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
   }
 
   return (
-    <AuthLayout eyebrow={copy.eyebrow} title={copy.title} lead={copy.lead} points={copy.points}>
+    <AuthLayout eyebrow={copy.eyebrow} title={copy.title} lead={copy.lead} points={copy.points} wide>
       <form
         noValidate
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        {USE_MOCKS && <Notice tone="warning" title="Demo mode" message={DEMO_NOTICE} />}
+        {USE_MOCKS && <Notice tone="warning" message={`Demo mode: ${DEMO_NOTICE}`} />}
         {formError && <Notice tone="danger" message={formError} />}
 
         <FormGroup title="About you">
@@ -153,10 +153,9 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
             autoCapitalize="none"
             autoComplete="email"
             placeholder="you@yourfacility.com"
+            className="sm:col-span-2"
           />
         </FormGroup>
-
-        <div aria-hidden className="h-px bg-border" />
 
         <FormGroup title="Your facility">
           <TextField label="Facility name" icon={Buildings} value={form.values.facilityName} onChangeText={(t) => form.set('facilityName', t)} error={form.errors.facilityName} autoCapitalize="words" autoComplete="organization" />
@@ -170,6 +169,7 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
             label="Anything else?"
             optional
             multiline
+            rows={2}
             value={form.values.note}
             onChangeText={(t) => form.set('note', t)}
             maxLength={500}
@@ -197,13 +197,14 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
   );
 }
 
+/** A titled block of fields: one a row on phones, two a row from sm up (a field can span both with sm:col-span-2). */
 function FormGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div role="group" aria-label={title} className="flex flex-col gap-4">
+    <div role="group" aria-label={title} className="flex flex-col gap-3">
       <AppText variant="caption-uppercase" tone="muted">
         {title}
       </AppText>
-      {children}
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">{children}</div>
     </div>
   );
 }
