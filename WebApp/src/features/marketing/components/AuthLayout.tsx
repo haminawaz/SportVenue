@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useRef, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle } from '@phosphor-icons/react';
 
@@ -11,11 +11,11 @@ import { AppText } from '@/ui/AppText';
 import { useDocumentTitle } from '@/ui/Page';
 
 import { BrandMark } from './BrandMark';
-import { CourtScene3D } from './CourtScene3D';
+import { AuthMascot } from './mascot/AuthMascot';
 
 const DESKTOP = '(min-width: 1024px)';
 
-/** True from the lg breakpoint, where the brand panel (and its 3D court) is shown. */
+/** True from the lg breakpoint, where the brand panel (and its mascot) is shown. */
 function useDesktop() {
   return useSyncExternalStore(
     (onChange) => {
@@ -35,19 +35,22 @@ type AuthLayoutProps = {
   lead?: string;
   /** Up to three short points, for example what happens after signing up. */
   points?: string[];
+  /** The form went through: the mascot cheers. */
+  cheer?: boolean;
   children: ReactNode;
 };
 
 /**
  * Frame for the signed-out screens (log in, get started, password help). On
- * desktop an ink brand panel with a 3D padel court, the title and points sits
- * beside the form; on smaller screens the court is a banner above the title.
- * Only one court is ever mounted, so there is only one WebGL context.
+ * desktop an ink brand panel with the mascot, the title and points sits beside
+ * the form; on smaller screens the mascot is a banner above the title. The
+ * mascot reacts to the form in <main>. Only one mascot is ever mounted.
  */
-export function AuthLayout({ eyebrow, title, lead, points, children }: AuthLayoutProps) {
+export function AuthLayout({ eyebrow, title, lead, points, cheer, children }: AuthLayoutProps) {
   const router = useAppRouter();
   const { scheme } = useTheme();
   const desktop = useDesktop();
+  const formArea = useRef<HTMLElement>(null);
   useDocumentTitle(title);
 
   const intro = title && (
@@ -89,7 +92,7 @@ export function AuthLayout({ eyebrow, title, lead, points, children }: AuthLayou
         <Link href={routes.welcome} aria-label="SportVenue home" className="self-start">
           <BrandMark size={32} onInk />
         </Link>
-        {desktop && <CourtScene3D palette="onInk" interactive className="-mx-10 my-6 min-h-[260px] flex-1 xl:-mx-14" />}
+        {desktop && <AuthMascot tone="ink" watch={formArea} cheer={cheer} className="my-6 min-h-[260px] flex-1" />}
         {/* The title renders once, in whichever column is showing, so the page has a single h1. */}
         {desktop && <div className="max-w-[460px]">{intro}</div>}
         <AppText variant="small" className="text-on-ink-muted" suppressHydrationWarning>
@@ -97,7 +100,7 @@ export function AuthLayout({ eyebrow, title, lead, points, children }: AuthLayou
         </AppText>
       </aside>
 
-      <main className="flex flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)] pb-[calc(env(safe-area-inset-bottom)+32px)] sm:px-8">
+      <main ref={formArea} className="flex flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)] pb-[calc(env(safe-area-inset-bottom)+32px)] sm:px-8">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -112,7 +115,7 @@ export function AuthLayout({ eyebrow, title, lead, points, children }: AuthLayou
             <BrandMark size={28} />
           </Link>
         </div>
-        {!desktop && <CourtScene3D palette={scheme === 'dark' ? 'dark' : 'light'} className="-mx-5 mt-2 h-44 sm:-mx-8 sm:h-56" />}
+        {!desktop && <AuthMascot tone={scheme === 'dark' ? 'dark' : 'light'} watch={formArea} cheer={cheer} className="mt-2 h-44 sm:h-56" />}
         <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center gap-6 py-8">
           {!desktop && <div className="text-text">{intro}</div>}
           <div className="flex animate-rise flex-col gap-5">{children}</div>

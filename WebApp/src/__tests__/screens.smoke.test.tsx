@@ -123,6 +123,16 @@ describe('signed-out screens', () => {
     await waitFor(() => expect(window.sessionStorage.getItem('sportvenue.accessToken')).toMatch(/^mock\.user_john\./), SLOW);
   });
 
+  test('log in welcomes the owner on the login screen before the dashboard opens', async () => {
+    const user = userEvent.setup();
+    show(<SignInScreen />, { signedIn: false });
+    await user.click(screen.getByRole('button', { name: 'Seeded facility: fill in the owner account with sample data' }));
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(await screen.findByText('Welcome back, John!', undefined, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Taking you to your dashboard');
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeDisabled();
+  });
+
   test('log in shows the server message for a wrong password', async () => {
     const user = userEvent.setup();
     show(<SignInScreen />, { signedIn: false });

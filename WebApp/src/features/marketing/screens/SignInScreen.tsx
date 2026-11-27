@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
-import { EnvelopeSimple, LockSimple } from '@phosphor-icons/react';
+import { CheckCircle, EnvelopeSimple, LockSimple } from '@phosphor-icons/react';
 
 import { ApiError } from '@/api/client';
 import { toUserFacingError } from '@/api/errors';
@@ -18,10 +18,15 @@ import { Notice } from '@/ui/States';
 
 import { AuthLayout } from '../components/AuthLayout';
 
+/** How long the welcome (message and the mascot's cheer) stays before the dashboard opens. */
+const WELCOME_MS = 2500;
+
 export function SignInScreen() {
   const { signIn } = useAuth();
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** Set once the credentials are accepted: the owner's first name, or '' when there is none. */
+  const [welcome, setWelcome] = useState<string | null>(null);
 
   const form = useForm(
     { email: '', password: '' },
@@ -38,7 +43,12 @@ export function SignInScreen() {
     setFormError(null);
     await form.submit(async (v) => {
       try {
-        await signIn(v.email, v.password);
+        await signIn(v.email, v.password, {
+          beforeEnter: async (session) => {
+            setWelcome(session.user.firstName?.trim() ?? '');
+            await new Promise((resolve) => setTimeout(resolve, WELCOME_MS));
+          },
+        });
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) setFormError(error.message || 'Email or password is incorrect.');
         else if (!(error instanceof ApiError && error.status === 422)) setFormError(toUserFacingError(error, "Couldn't log in").message);
@@ -49,7 +59,7 @@ export function SignInScreen() {
   };
 
   return (
-    <AuthLayout eyebrow="Welcome back" title="Owner login" lead="See today’s bookings, payments and courts in one place.">
+    <AuthLayout eyebrow="Welcome back" title="Owner login" lead="See today’s bookings, payments and courts in one place." cheer={welcome !== null}>
       <form
         noValidate
         className="flex flex-col gap-4"
@@ -59,6 +69,10 @@ export function SignInScreen() {
         }}
       >
         {formError && <Notice tone="danger" message={formError} />}
+        {/* Always in the page, so the welcome is announced when it appears; takes no room while empty. */}
+        <div role="status" className="empty:-mb-4">
+          {welcome !== null && <Notice icon={CheckCircle} title={welcome ? `Welcome back, ${welcome}!` : 'Welcome back!'} message="You're logged in. Taking you to your dashboard…" />}
+        </div>
         <TextField
           label="Email"
           icon={EnvelopeSimple}

@@ -7,6 +7,7 @@ import { notePush } from '@/navigation/useAppRouter';
 import { Button } from '@/ui/Button';
 import { cn } from '@/ui/cn';
 
+import { CourtSketch } from './CourtSketch';
 import { COLUMN, type LandingLinks } from './LandingScroll';
 import { ProductShot } from './ProductShot';
 
@@ -16,14 +17,15 @@ type HeroProps = { links: LandingLinks };
 const rise = (i: number): CSSProperties => ({ animationDelay: `${i * 90}ms` });
 
 /**
- * Left-aligned copy with one action pair, then the real dashboard. The
+ * Left-aligned copy with one action pair (and, on wide screens, a padel court
+ * that draws itself beside it), then the real dashboard. The
  * screenshot is cropped by a fade so the page continues below it without a
  * hard edge; the headline and actions always sit above the fold.
  */
 export function Hero({ links }: HeroProps) {
   return (
     <div id="top" className="overflow-hidden pt-14 sm:pt-20 lg:pt-24">
-      <div className={cn(COLUMN, 'flex flex-col gap-6')}>
+      <div className={cn(COLUMN, 'relative flex flex-col gap-6')}>
         <h1
           className="max-w-[16ch] animate-rise font-display text-[40px] leading-[1.04] font-normal tracking-[-0.025em] text-balance text-text sm:text-[54px] lg:text-[68px]"
           style={rise(0)}
@@ -37,6 +39,8 @@ export function Hero({ links }: HeroProps) {
           <Button label="Get started" variant="accent" size="lg" trailingIcon={ArrowRight} href={links.getStarted} onPress={notePush} />
           <Button label="Book a demo" variant="secondary" size="lg" href={links.bookDemo} onPress={notePush} />
         </div>
+        {/* Beside the copy from lg up, out of the flow so the copy keeps its width; the copy is never wider than 640px. */}
+        <CourtSketch className="absolute top-1/2 right-8 hidden aspect-2/1 w-[calc(100%-704px)] max-w-140 -translate-y-1/2 lg:block" />
       </div>
 
       <div className={cn(COLUMN, 'mt-14 animate-rise lg:mt-16')} style={rise(3)}>

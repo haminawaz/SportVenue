@@ -110,7 +110,7 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
 
   if (done) {
     return (
-      <AuthLayout eyebrow={copy.eyebrow} title={USE_MOCKS ? 'Demo complete' : 'Request sent'}>
+      <AuthLayout eyebrow={copy.eyebrow} title={USE_MOCKS ? 'Demo complete' : 'Request sent'} cheer>
         <div className="surface-card flex flex-col items-center gap-3 p-8">
           <span className="mb-1 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-accent-soft text-accent">
             <CheckCircle size={40} weight="fill" aria-hidden />

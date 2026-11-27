@@ -11,7 +11,12 @@ type Status = 'loading' | 'signedOut' | 'signedIn';
 type AuthValue = {
   status: Status;
   session: Session | null;
-  signIn: (email: string, password: string) => Promise<void>;
+  /**
+   * `beforeEnter` runs once the credentials are accepted and before the session
+   * opens (opening it sends the owner on to the dashboard), so the login screen
+   * can say hello first.
+   */
+  signIn: (email: string, password: string, opts?: { beforeEnter?: (session: Session) => Promise<void> }) => Promise<void>;
   signOut: () => Promise<void>;
   /** Re-reads /api/me, for example after the facility currency or profile changes. */
   refreshSession: () => Promise<void>;
@@ -88,7 +93,7 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
     };
   }, [initialSession, clearLocal]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, opts?: { beforeEnter?: (session: Session) => Promise<void> }) => {
     const { accessToken } = await apiRequest<{ accessToken: string }>('/api/auth/sign-in', {
       method: 'POST',
       body: { email: email.trim(), password },
@@ -96,7 +101,9 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
     tokenRef.current = accessToken;
     await tokenStorage.set(accessToken);
     const me = await apiRequest<MeResponse>('/api/me');
-    setSession(toSession(me));
+    const next = toSession(me);
+    await opts?.beforeEnter?.(next);
+    setSession(next);
     setStatus('signedIn');
   }, []);
 
