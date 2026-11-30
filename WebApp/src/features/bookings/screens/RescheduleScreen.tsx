@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { qk } from '@/api/queryKeys';
 import type { BookingDetail } from '@/domain/types';
-import { addMinutesLocal, facilityWallClock, formatCalendarDate, formatTime, minutesBetweenLocal } from '@/lib/datetime';
+import { addMinutesLocal, facilityWallClock, formatCalendarDate, formatTimeRange, minutesBetweenLocal } from '@/lib/datetime';
 import { useFormat } from '@/lib/format';
 import { useRouteParam } from '@/navigation/params';
 import { routes } from '@/navigation/routes';
@@ -80,7 +80,7 @@ function RescheduleForm({ booking: b }: { booking: BookingDetail }) {
               <DescriptionList
                 items={[
                   { label: 'Date', value: formatCalendarDate(current.date) },
-                  { label: 'Time', value: `${formatTime(b.startAt, f.timeZone)} - ${formatTime(b.endAt, f.timeZone)}` },
+                  { label: 'Time', value: formatTimeRange(b.startAt, b.endAt, f.timeZone) },
                   { label: 'Court', value: b.courtName },
                   { label: 'Customer', value: b.customerName },
                 ]}

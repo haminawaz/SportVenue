@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle } from '@phosphor-icons/react';
 
@@ -9,25 +9,15 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { notePush, useAppRouter } from '@/navigation/useAppRouter';
 import { AppText } from '@/ui/AppText';
 import { cn } from '@/ui/cn';
+import { CurrentYear } from '@/ui/CurrentYear';
 import { useDocumentTitle } from '@/ui/Page';
+import { useMediaQuery } from '@/ui/useMediaQuery';
 
 import { BrandMark } from './BrandMark';
 import { AuthMascot } from './mascot/AuthMascot';
 
+/** The lg breakpoint, where the brand panel (and its mascot) is shown. */
 const DESKTOP = '(min-width: 1024px)';
-
-/** True from the lg breakpoint, where the brand panel (and its mascot) is shown. */
-function useDesktop() {
-  return useSyncExternalStore(
-    (onChange) => {
-      const mql = window.matchMedia(DESKTOP);
-      mql.addEventListener('change', onChange);
-      return () => mql.removeEventListener('change', onChange);
-    },
-    () => window.matchMedia(DESKTOP).matches,
-    () => false,
-  );
-}
 
 type AuthLayoutProps = {
   /** Small label above the title (with the landing page's accent dot). */
@@ -55,7 +45,7 @@ type AuthLayoutProps = {
 export function AuthLayout({ eyebrow, title, lead, points, cheer, wide, children }: AuthLayoutProps) {
   const router = useAppRouter();
   const { scheme } = useTheme();
-  const desktop = useDesktop();
+  const desktop = useMediaQuery(DESKTOP);
   const formArea = useRef<HTMLElement>(null);
   useDocumentTitle(title);
 
@@ -102,8 +92,8 @@ export function AuthLayout({ eyebrow, title, lead, points, cheer, wide, children
         {desktop && <AuthMascot tone={scheme === 'dark' ? 'ink' : 'light'} watch={formArea} cheer={cheer} className="my-6 min-h-[260px] flex-1" />}
         {/* The title renders once, in whichever column is showing, so the page has a single h1. */}
         {desktop && <div className="max-w-[460px]">{intro}</div>}
-        <AppText variant="small" className="text-text-muted dark:text-on-ink-muted" suppressHydrationWarning>
-          © {new Date().getFullYear()} SportVenue
+        <AppText variant="small" className="text-text-muted dark:text-on-ink-muted">
+          © <CurrentYear /> SportVenue
         </AppText>
       </aside>
 

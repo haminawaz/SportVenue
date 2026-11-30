@@ -4,7 +4,7 @@ import { Plus } from '@phosphor-icons/react';
 
 import { COURT_STATUS } from '@/domain/labels';
 import type { AvailabilitySlot, Court } from '@/domain/types';
-import { formatTime } from '@/lib/datetime';
+import { formatTimeRange } from '@/lib/datetime';
 import { useFormat } from '@/lib/format';
 import { AppText } from '@/ui/AppText';
 import { cn } from '@/ui/cn';
@@ -113,7 +113,7 @@ export function ScheduleBoard({ columns, onBook, onOpenBooking }: ScheduleBoardP
                 mergeBlocks(slots ?? []).map((s) => {
                   const top = (minutesOf(s.startAt) - start) * PX;
                   const h = ((isMidnight(s.endAt) ? 24 * 60 : minutesOf(s.endAt)) - minutesOf(s.startAt)) * PX;
-                  const range = `${formatTime(s.startAt, f.timeZone)} - ${formatTime(s.endAt, f.timeZone)}`;
+                  const range = formatTimeRange(s.startAt, s.endAt, f.timeZone);
                   const style = { top: top + 1, height: Math.max(h - 2, 18) };
                   if (s.status === 'BOOKED') {
                     const canOpen = !!onOpenBooking && !!s.bookingId;

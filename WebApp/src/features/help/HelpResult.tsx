@@ -13,11 +13,9 @@ import { customersService } from '@/features/customers/api';
 import { useAnalytics } from '@/features/dashboard/hooks/useAnalytics';
 import { paymentsService } from '@/features/payments/api';
 import { pricingService } from '@/features/pricing/api';
-import { formatDayAndTime, todayIn, type CalendarDate } from '@/lib/datetime';
-import { formatClock, formatWeekdays } from '@/lib/format';
-import { formatMoney } from '@/lib/money';
+import { formatDayAndTime, type CalendarDate } from '@/lib/datetime';
+import { formatClock, formatWeekdays, pluralize, useFormat } from '@/lib/format';
 import { notePush } from '@/navigation/useAppRouter';
-import { useSession } from '@/session/SessionProvider';
 import { Button } from '@/ui/Button';
 
 import { dataTopic, spanLabel } from './helpFunctions';
@@ -69,12 +67,6 @@ export function HelpResult({ topic, startDate, endDate, onSettled, onGo }: Resul
 
 type PartProps = { link: ReactNode; onSettled: () => void };
 type DatedProps = PartProps & { startDate: CalendarDate; endDate: CalendarDate };
-
-function useFacility() {
-  const { session } = useSession();
-  const f = session.facility;
-  return { money: (n: number) => formatMoney(n, f.currency), timezone: f.timezone, today: todayIn(f.timezone) };
-}
 
 /** Loading, failure and the "settled" signal, shared by every answer. */
 function Lookup({ q, empty, children, onSettled }: { q: { isPending: boolean; isError: boolean; refetch: () => unknown }; empty?: boolean; children: ReactNode; onSettled: () => void }) {
@@ -137,7 +129,7 @@ function GoTo({ label, href, onGo }: { label: string; href: string; onGo: () => 
 const more = (shown: number, total: number) => (total > shown ? <p className="t-small text-text-muted">and {total - shown} more.</p> : null);
 
 function Payments({ startDate, endDate, link, onSettled }: DatedProps) {
-  const { money, timezone, today } = useFacility();
+  const { money, timeZone, today } = useFormat();
   const q = useQuery({
     queryKey: [...qk.payments, 'help', startDate, endDate],
     queryFn: () => paymentsService.list({ from: startDate, to: endDate }, null, ROWS),
@@ -153,13 +145,13 @@ function Payments({ startDate, endDate, link, onSettled }: DatedProps) {
         d && (
           <>
             <p>
-              <strong>{money(d.totalAmount ?? 0)}</strong> received in {d.total} {d.total === 1 ? 'payment' : 'payments'}, {span}.
+              <strong>{money(d.totalAmount ?? 0)}</strong> received in {pluralize(d.total, 'payment')}, {span}.
             </p>
             <Rows
               rows={d.items.map((p) => ({
                 key: p.id,
                 main: p.customerName,
-                sub: `${PAYMENT_METHOD[p.method]?.label ?? p.method} · ${formatDayAndTime(p.receivedAt, timezone, today)} · ${p.bookingReference}`,
+                sub: `${PAYMENT_METHOD[p.method]?.label ?? p.method} · ${formatDayAndTime(p.receivedAt, timeZone, today())} · ${p.bookingReference}`,
                 value: money(p.amount),
               }))}
             />
@@ -173,7 +165,7 @@ function Payments({ startDate, endDate, link, onSettled }: DatedProps) {
 }
 
 function Bookings({ startDate, endDate, link, onSettled }: DatedProps) {
-  const { money, timezone, today } = useFacility();
+  const { money, timeZone, today } = useFormat();
   const q = useQuery({
     queryKey: [...qk.bookings, 'help', startDate, endDate],
     queryFn: () => bookingsService.list({ from: startDate, to: endDate, order: 'asc' }),
@@ -196,7 +188,7 @@ function Bookings({ startDate, endDate, link, onSettled }: DatedProps) {
               rows={items.map((b) => ({
                 key: b.id,
                 main: `${b.customerName} · ${b.courtName}`,
-                sub: `${formatDayAndTime(b.startAt, timezone, today)} · ${BOOKING_STATUS[b.status]?.label ?? b.status} · ${PAYMENT_STATUS[b.paymentStatus]?.label ?? b.paymentStatus}`,
+                sub: `${formatDayAndTime(b.startAt, timeZone, today())} · ${BOOKING_STATUS[b.status]?.label ?? b.status} · ${PAYMENT_STATUS[b.paymentStatus]?.label ?? b.paymentStatus}`,
                 value: money(b.total),
               }))}
             />
@@ -210,7 +202,7 @@ function Bookings({ startDate, endDate, link, onSettled }: DatedProps) {
 }
 
 function Owed({ link, onSettled }: PartProps) {
-  const { money } = useFacility();
+  const { money } = useFormat();
   const q = useQuery({
     queryKey: [...qk.payments, 'help-owed'],
     queryFn: () => paymentsService.outstanding({ sort: 'amount' }),
@@ -226,13 +218,13 @@ function Owed({ link, onSettled }: PartProps) {
         d && (
           <>
             <p>
-              <strong>{money(d.totalAmount)}</strong> is still owed on {d.total} {d.total === 1 ? 'booking' : 'bookings'}. The largest:
+              <strong>{money(d.totalAmount)}</strong> is still owed on {pluralize(d.total, 'booking')}. The largest:
             </p>
             <Rows
               rows={items.map((b) => ({
                 key: b.id,
                 main: b.customerName,
-                sub: `${b.reference} · ${b.courtName} · ${b.daysOverdue > 0 ? `${b.daysOverdue} ${b.daysOverdue === 1 ? 'day' : 'days'} overdue` : 'due'}`,
+                sub: `${b.reference} · ${b.courtName} · ${b.daysOverdue > 0 ? `${pluralize(b.daysOverdue, 'day')} overdue` : 'due'}`,
                 value: money(b.outstanding),
               }))}
             />
@@ -246,7 +238,7 @@ function Owed({ link, onSettled }: PartProps) {
 }
 
 function Courts({ link, onSettled }: PartProps) {
-  const { money } = useFacility();
+  const { money } = useFormat();
   const q = useQuery({ queryKey: [...qk.courts, 'help'], queryFn: () => courtsService.list(), staleTime: 30_000 });
   const courts = q.data ?? [];
   const count = (s: string) => courts.filter((c) => c.status === s).length;
@@ -277,7 +269,7 @@ function Courts({ link, onSettled }: PartProps) {
 }
 
 function Rates({ link, onSettled }: PartProps) {
-  const { money } = useFacility();
+  const { money } = useFormat();
   const rules = useQuery({ queryKey: [...qk.pricing, 'help-rules'], queryFn: () => pricingService.rules(), staleTime: 30_000 });
   const discounts = useQuery({ queryKey: [...qk.pricing, 'help-discounts'], queryFn: () => pricingService.discounts(), staleTime: 30_000 });
   const both = { isPending: rules.isPending || discounts.isPending, isError: rules.isError || discounts.isError, refetch: () => Promise.all([rules.refetch(), discounts.refetch()]) };
@@ -315,7 +307,7 @@ function Rates({ link, onSettled }: PartProps) {
 }
 
 function CustomerList({ owing, link, onSettled }: PartProps & { owing: boolean }) {
-  const { money } = useFacility();
+  const { money } = useFormat();
   const q = useQuery({
     queryKey: [...qk.customers, 'help', owing ? 'balance' : 'regular'],
     queryFn: () => customersService.list(owing ? { filter: 'balance', sort: 'balance' } : { filter: 'regular', sort: 'spent' }),
@@ -337,7 +329,7 @@ function CustomerList({ owing, link, onSettled }: PartProps & { owing: boolean }
               rows={items.map((c) => ({
                 key: c.id,
                 main: c.name,
-                sub: `${c.totalBookings} ${c.totalBookings === 1 ? 'booking' : 'bookings'} · ${money(c.totalSpent)} spent`,
+                sub: `${pluralize(c.totalBookings, 'booking')} · ${money(c.totalSpent)} spent`,
                 value: owing ? money(c.outstanding) : undefined,
               }))}
             />
@@ -352,7 +344,7 @@ function CustomerList({ owing, link, onSettled }: PartProps & { owing: boolean }
 
 /** Revenue, busy courts, cancellations and best customers all come from the analytics report the dashboard uses. */
 function FromAnalytics({ topic, startDate, endDate, link, onSettled }: DatedProps & { topic: string }) {
-  const { money } = useFacility();
+  const { money } = useFormat();
   const q = useAnalytics(startDate, endDate);
   const a = q.data;
   const span = spanLabel(startDate, endDate);
@@ -361,7 +353,7 @@ function FromAnalytics({ topic, startDate, endDate, link, onSettled }: DatedProp
     body = (
       <>
         <p>
-          <strong>{money(a.revenue.total)}</strong> in revenue from {a.bookings.total} {a.bookings.total === 1 ? 'booking' : 'bookings'}, {span}.
+          <strong>{money(a.revenue.total)}</strong> in revenue from {pluralize(a.bookings.total, 'booking')}, {span}.
         </p>
         <Rows
           rows={[
@@ -405,7 +397,7 @@ function FromAnalytics({ topic, startDate, endDate, link, onSettled }: DatedProp
           {a.customers.active} customers booked, {span}: {a.customers.new} new and {a.customers.returning} returning.
           {top.length ? ' Your best:' : ''}
         </p>
-        {top.length > 0 && <Rows rows={top.map((c) => ({ key: c.customerId, main: c.name, sub: `${c.bookings} ${c.bookings === 1 ? 'booking' : 'bookings'}`, value: money(c.spent) }))} />}
+        {top.length > 0 && <Rows rows={top.map((c) => ({ key: c.customerId, main: c.name, sub: pluralize(c.bookings, 'booking'), value: money(c.spent) }))} />}
       </>
     );
   }

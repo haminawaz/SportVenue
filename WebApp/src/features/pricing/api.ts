@@ -52,14 +52,6 @@ export function useSaveRule(id?: string) {
     errorTitle: "Couldn't save rate",
   });
 }
-export function useToggleRule(id: string) {
-  return useAppMutation({
-    mutationFn: (active: boolean) => pricingService.updateRule(id, { active }),
-    invalidate: pricingEffects,
-    successMessage: (_d, active) => (active ? 'Rate activated' : 'Rate deactivated'),
-    errorTitle: "Couldn't update rate",
-  });
-}
 export function useDeleteRule() {
   return useAppMutation({ mutationFn: pricingService.deleteRule, invalidate: pricingEffects, successMessage: 'Rate deleted', errorTitle: "Couldn't delete rate" });
 }

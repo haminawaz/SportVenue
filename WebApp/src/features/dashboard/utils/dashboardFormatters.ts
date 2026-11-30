@@ -1,8 +1,7 @@
 import { REGION } from '@/config/region';
 import { addDays, daysBetween, formatCalendarDate, formatMonthDay, startOfWeek, type CalendarDate } from '@/lib/datetime';
-import type { BadgeTone } from '@/ui/StatusBadge';
 
-import type { BookingStatus, DateRange, DateRangePreset, RecommendedAction } from '../types/facilityDashboard.types';
+import type { DateRange, DateRangePreset, RecommendedAction } from '../types/facilityDashboard.types';
 
 /**
  * Range rules for the dashboard filter, matching the report API: past and
@@ -149,34 +148,6 @@ export function percentTrend(change: number | null | undefined, against: string,
   if (abs === 0) return { direction: 'flat', text: `No change ${short}`, a11y: `No change ${against}` };
   const direction = change > 0 ? 'up' : 'down';
   return { direction, text: `${change > 0 ? '+' : '-'}${abs}% ${short}`, a11y: `${direction} ${abs} percent ${against}` };
-}
-
-export function countTrend(change: number | null | undefined, against: string): Trend | null {
-  if (change === null || change === undefined) return null;
-  if (change === 0) return { direction: 'flat', text: `No change ${against}`, a11y: `No change ${against}` };
-  const direction = change > 0 ? 'up' : 'down';
-  const abs = Math.abs(change);
-  return { direction, text: `${change > 0 ? '+' : '-'}${abs} ${against}`, a11y: `${direction} ${abs} ${against}` };
-}
-
-export function formatPercent(value: number): string {
-  return `${Math.round(value)}%`;
-}
-
-export function pluralize(count: number, one: string, many = `${one}s`) {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-const STATUS: Record<BookingStatus, { label: string; tone: BadgeTone }> = {
-  PAID: { label: 'Paid', tone: 'positive' },
-  PARTIALLY_PAID: { label: 'Part paid', tone: 'warning' },
-  UNPAID: { label: 'Unpaid', tone: 'danger' },
-  PENDING: { label: 'Pending', tone: 'neutral' },
-  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
-};
-
-export function bookingStatusMeta(status: BookingStatus | string): { label: string; tone: BadgeTone } {
-  return STATUS[status as BookingStatus] ?? { label: String(status).replace(/_/g, ' ').toLowerCase(), tone: 'neutral' };
 }
 
 /**

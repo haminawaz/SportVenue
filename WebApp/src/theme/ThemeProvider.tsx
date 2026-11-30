@@ -1,6 +1,8 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+import { useMediaQuery } from '@/ui/useMediaQuery';
 
 import { appearanceStorage, type Appearance } from './appearanceStorage';
 import { colors, type ColorTokens } from './tokens';
@@ -18,19 +20,9 @@ type Theme = {
 
 const ThemeContext = createContext<Theme>({ scheme: 'light', colors, appearance: 'system', setAppearance: () => {} });
 
-const DARK_QUERY = '(prefers-color-scheme: dark)';
-
-function subscribeSystem(onChange: () => void) {
-  const mql = window.matchMedia(DARK_QUERY);
-  mql.addEventListener('change', onChange);
-  return () => mql.removeEventListener('change', onChange);
-}
-
-const systemIsDark = () => window.matchMedia(DARK_QUERY).matches;
-
 /** The theme is set once at the app root; screens and sections never override it. */
 export function ThemeProvider({ children, scheme: forced }: { children: ReactNode; scheme?: 'light' | 'dark' }) {
-  const systemDark = useSyncExternalStore(subscribeSystem, systemIsDark, () => false);
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   const [appearance, setAppearanceState] = useState<Appearance>('system');
 
   useEffect(() => {

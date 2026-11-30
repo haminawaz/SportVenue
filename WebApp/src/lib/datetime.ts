@@ -84,20 +84,6 @@ export function daysBetween(start: CalendarDate, end: CalendarDate): number {
   return Math.round((toUtc(end).getTime() - toUtc(start).getTime()) / 86_400_000);
 }
 
-/** "YYYY-MM-DD" from the Y/M/D the user picked in a native date picker. */
-export function calendarDateFromPicker(value: Date): CalendarDate {
-  const y = value.getFullYear();
-  const m = String(value.getMonth() + 1).padStart(2, '0');
-  const d = String(value.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-/** A local Date with the same Y/M/D, for handing to a native date picker. */
-export function pickerValueFromCalendarDate(date: CalendarDate): Date {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d);
-}
-
 const shortDate = new Intl.DateTimeFormat(REGION.locale, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
 const monthDay = new Intl.DateTimeFormat(REGION.locale, { timeZone: 'UTC', month: 'short', day: 'numeric' });
 
@@ -162,6 +148,7 @@ export function formatTime(iso: string, timeZone: string): string {
 export function formatTimeRange(startIso: string, endIso: string, timeZone: string): string {
   return `${formatTime(startIso, timeZone)} - ${formatTime(endIso, timeZone)}`;
 }
+
 
 /** "Today, 8:00 PM" or "Tue, Sep 29, 8:00 PM" */
 export function formatDayAndTime(iso: string, timeZone: string, today: CalendarDate): string {

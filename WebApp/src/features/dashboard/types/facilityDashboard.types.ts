@@ -96,9 +96,3 @@ export type DateRange = {
   startDate: CalendarDate;
   endDate: CalendarDate;
 };
-
-export type DashboardQueryParams = {
-  facilityId: string;
-  startDate: CalendarDate;
-  endDate: CalendarDate;
-};

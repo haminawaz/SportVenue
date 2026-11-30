@@ -6,6 +6,7 @@ import { CookieSettingsButton } from '@/features/legal/CookieSettingsButton';
 import { routes } from '@/navigation/routes';
 import { notePush } from '@/navigation/useAppRouter';
 import { cn } from '@/ui/cn';
+import { CurrentYear } from '@/ui/CurrentYear';
 
 import { BrandMark } from '../BrandMark';
 
@@ -88,9 +89,8 @@ export function Footer({ links }: { links: LandingLinks }) {
             ))}
           </div>
         </div>
-        {/* Prerendered at build time: the year can differ from the visitor's clock. */}
-        <p suppressHydrationWarning className="border-t border-border pt-6 t-caption text-text-subtle">
-          © {new Date().getFullYear()} SportVenue
+        <p className="border-t border-border pt-6 t-caption text-text-subtle">
+          © <CurrentYear /> SportVenue
         </p>
       </div>
     </footer>

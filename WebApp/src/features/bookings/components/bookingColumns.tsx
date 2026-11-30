@@ -1,6 +1,6 @@
 import { BOOKING_STATUS, PAYMENT_STATUS } from '@/domain/labels';
 import type { Booking } from '@/domain/types';
-import { facilityWallClock, formatCalendarDate, formatTime } from '@/lib/datetime';
+import { facilityWallClock, formatCalendarDate, formatTime, formatTimeRange } from '@/lib/datetime';
 import type { useFormat } from '@/lib/format';
 import { AppText } from '@/ui/AppText';
 import { cn } from '@/ui/cn';
@@ -15,7 +15,7 @@ const showPay = (b: Booking) => b.status !== 'CANCELLED' || b.paymentStatus === 
 /** The bookings table columns, shared by the bookings list and a customer's history. */
 export function bookingColumns(f: Format, { showCustomer = true }: { showCustomer?: boolean } = {}): Column<Booking>[] {
   const when = (b: Booking) => `${formatCalendarDate(facilityWallClock(b.startAt, f.timeZone).date)}`;
-  const time = (b: Booking) => `${formatTime(b.startAt, f.timeZone)} - ${formatTime(b.endAt, f.timeZone)}`;
+  const time = (b: Booking) => formatTimeRange(b.startAt, b.endAt, f.timeZone);
   const cols: Column<Booking>[] = [
     {
       key: 'when',

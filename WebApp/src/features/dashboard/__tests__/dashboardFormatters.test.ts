@@ -2,12 +2,10 @@ import { addDays, facilityWallClock, formatDayAndTime, formatTimeRange, startOfW
 import { formatMoney, formatMoneyForA11y } from '@/lib/money';
 
 import {
-  bookingStatusMeta,
   buildCustomRange,
   buildPresetRange,
   calendarPeriodEnd,
   comparisonFor,
-  countTrend,
   greetingFor,
   percentTrend,
   rangeLabel,
@@ -149,7 +147,6 @@ describe('display helpers', () => {
   test('trends read as text, not only colour', () => {
     expect(percentTrend(12, 'vs yesterday')).toMatchObject({ direction: 'up', text: '+12% vs yesterday' });
     expect(percentTrend(-4.25, 'vs yesterday')).toMatchObject({ direction: 'down', text: '-4.3% vs yesterday' });
-    expect(countTrend(0, 'vs last week')).toMatchObject({ direction: 'flat', text: 'No change vs last week' });
     expect(percentTrend(null, 'vs yesterday')).toBeNull();
   });
 
@@ -158,13 +155,6 @@ describe('display helpers', () => {
     expect(recommendationText({ type: 'DISCOUNT', value: 15, unit: 'PERCENT' }, fmt)).toBe('Suggested: offer a 15% discount');
     expect(recommendationText(undefined, fmt)).toBeNull();
     expect(recommendationText({ type: 'SOMETHING_NEW' }, fmt)).toBeNull();
-  });
-
-  test('every booking status has a text label', () => {
-    for (const s of ['PAID', 'PARTIALLY_PAID', 'UNPAID', 'CANCELLED', 'PENDING'] as const) {
-      expect(bookingStatusMeta(s).label.length).toBeGreaterThan(0);
-    }
-    expect(bookingStatusMeta('ON_HOLD').label).toBe('on hold');
   });
 });
 

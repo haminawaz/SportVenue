@@ -12,9 +12,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useParams: () => ({}),
 }));
-vi.mock('@/session/SessionProvider', () => ({
-  useSession: () => ({ session: { user: { firstName: 'John' }, facility: { timezone: 'America/Chicago', currency: 'USD' } } }),
-}));
+vi.mock('@/session/SessionProvider', () => {
+  const session = { user: { firstName: 'John' }, facility: { timezone: 'America/Chicago', currency: 'USD' } };
+  return { useSession: () => ({ session }), useAuth: () => ({ session }) };
+});
 // the mock backend answers at once in tests
 vi.mock('@/dev/mockServer/util', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/dev/mockServer/util')>()), wait: () => Promise.resolve() }));
 

@@ -63,6 +63,11 @@ export function formatCompactMoney(amount: number, currency: string): string {
   }
 }
 
+/** "1 booking", "3 bookings". */
+export function pluralize(count: number, one: string, many = `${one}s`) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 export function formatNumber(n: number, maxFractionDigits = 1): string {
   try {
     return new Intl.NumberFormat(REGION.locale, { maximumFractionDigits: maxFractionDigits }).format(n);

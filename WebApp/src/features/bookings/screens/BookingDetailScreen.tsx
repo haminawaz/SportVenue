@@ -7,7 +7,7 @@ import { ArrowsLeftRight, Bell, CalendarX, CheckCircle, NotePencil, Phone, Recei
 import { BOOKING_STATUS, CANCEL_REASONS, PAYMENT_METHOD, PAYMENT_STATUS } from '@/domain/labels';
 import type { BookingDetail, PaymentMethod } from '@/domain/types';
 import { useRecordPayment } from '@/features/payments/api';
-import { facilityWallClock, formatCalendarDate, formatDayAndTime, formatTime, minutesBetweenLocal, nowLocalIn } from '@/lib/datetime';
+import { facilityWallClock, formatCalendarDate, formatDayAndTime, formatTime, formatTimeRange, minutesBetweenLocal, nowLocalIn } from '@/lib/datetime';
 import { formatDuration, useFormat } from '@/lib/format';
 import { telHref } from '@/lib/phone';
 import { useRouteParam } from '@/navigation/params';
@@ -64,7 +64,7 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
   const open = b.status === 'CONFIRMED' || b.status === 'PENDING';
   const started = b.startAt.slice(0, 16) <= nowLocalIn(tz).slice(0, 16);
   const owes = b.outstanding > 0;
-  const time = `${formatTime(b.startAt, tz)} - ${formatTime(b.endAt, tz)}`;
+  const time = formatTimeRange(b.startAt, b.endAt, tz);
 
   const more: MenuAction[] = [];
   if (owes) more.push({ key: 'paid', label: 'Mark as paid', icon: CheckCircle, onSelect: () => setDialog('paid') });

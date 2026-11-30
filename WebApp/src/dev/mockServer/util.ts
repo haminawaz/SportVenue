@@ -41,7 +41,6 @@ export function naive(date: string, minutesOfDay: number) {
 }
 
 export const toEpoch = (naiveIso: string) => Date.parse(`${naiveIso.slice(0, 19)}Z`);
-export const fromEpoch = (ms: number) => new Date(ms).toISOString().slice(0, 19);
 export const minutesOf = (clock: string) => {
   const [h, m] = clock.split(':').map(Number);
   return h * 60 + m;
