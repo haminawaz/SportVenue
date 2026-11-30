@@ -369,3 +369,31 @@ export type Analytics = {
   /** Booked share (0-100) per weekday x hour. */
   peakHours: { weekday: Weekday; hour: number; utilization: number }[];
 };
+
+/* ---------- Help assistant chats ---------- */
+
+/**
+ * One message in a help chat. Only the structure is stored (which question,
+ * which dates), never the figures: an answer is run again against live data
+ * each time it is shown, so a chat never holds customer names or amounts.
+ */
+export type HelpMessage = { id: ID; at: string } & (
+  | { from: 'owner'; kind: 'question'; topic: string }
+  | { from: 'owner'; kind: 'dates'; startDate: CalendarDate; endDate: CalendarDate; label: string }
+  | { from: 'assistant'; kind: 'ask-dates'; topic: string }
+  | { from: 'assistant'; kind: 'answer'; topic: string; startDate?: CalendarDate; endDate?: CalendarDate }
+);
+
+/** A message as the client sends it: the server adds the id and the time. */
+export type NewHelpMessage = HelpMessage extends infer M ? (M extends HelpMessage ? Omit<M, 'id' | 'at'> : never) : never;
+
+export type HelpChat = { id: ID; title: string; createdAt: string; updatedAt: string; messages: HelpMessage[] };
+
+export type HelpChatSummary = Omit<HelpChat, 'messages'> & { messageCount: number };
+
+/**
+ * Each owner keeps at most this many chats. Starting another is refused
+ * (409, code HELP_CHAT_LIMIT) until the owner deletes one; nothing is removed
+ * on their behalf.
+ */
+export const HELP_CHAT_LIMIT = 10;

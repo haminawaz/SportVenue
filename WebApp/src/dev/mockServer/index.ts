@@ -21,11 +21,15 @@ import type {
   Court,
   Discount,
   DiscountInput,
+  HelpChat,
+  HelpMessage,
+  NewHelpMessage,
   PaymentMethod,
   PricingRule,
   PricingRuleInput,
   Weekday,
 } from '@/domain/types';
+import { HELP_CHAT_LIMIT } from '@/domain/types';
 
 import { checkResetToken, completeReset, issueResetToken, issuedBeforePasswordChange, passwordFor } from './authStore';
 import { activateOwner, db, persistOwner, type StoredBooking, type StoredCustomer } from './db';
@@ -538,10 +542,17 @@ route('POST', '/api/bookings/:id/payment-reminders', (ctx) => {
 
 route('GET', '/api/payments', ({ q }) => {
   const list = db.payments
-    .filter((p) => (!q.customerId || p.customerId === q.customerId) && (!q.bookingId || p.bookingId === q.bookingId))
+    .filter(
+      (p) =>
+        (!q.customerId || p.customerId === q.customerId) &&
+        (!q.bookingId || p.bookingId === q.bookingId) &&
+        (!q.from || dateOf(p.receivedAt) >= q.from) &&
+        (!q.to || dateOf(p.receivedAt) <= q.to),
+    )
     .sort((a, b) => toEpoch(b.receivedAt) - toEpoch(a.receivedAt))
     .map(paymentView);
-  return paginate(list, q);
+  // a date filter also reports the sum over every matching payment, not just this page
+  return q.from || q.to ? { ...paginate(list, q), totalAmount: round2(list.reduce((s, p) => s + p.amount, 0)) } : paginate(list, q);
 });
 route('GET', '/api/payments/outstanding', ({ q }) => {
   const list = outstandingBalances()
@@ -856,3 +867,73 @@ route('POST', '/api/notifications/:id/unread', ({ params }) => {
 /* ------------------------------------------------------------------ billing */
 
 route('GET', '/api/billing/subscription', () => db.subscription);
+
+/* ------------------------------------------------------------------ help chats */
+
+/*
+ * The help assistant's chat history, per owner. The real backend keeps these
+ * in its database; here they live in memory, so they last until the page
+ * reloads. Only the structure of a chat is stored (questions and dates), never
+ * the figures an answer shows.
+ */
+const helpChats = new Map<string, HelpChat[]>();
+const chatsOf = (userId: string) => {
+  let list = helpChats.get(userId);
+  if (!list) helpChats.set(userId, (list = []));
+  return list;
+};
+const findChat = (userId: string, id: string) => {
+  const chat = chatsOf(userId).find((c) => c.id === id);
+  if (!chat) throw notFound('Chat');
+  return chat;
+};
+const HELP_KINDS: Record<string, string[]> = { owner: ['question', 'dates'], assistant: ['ask-dates', 'answer'] };
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+function helpMessage(raw: Record<string, unknown>, at: string): HelpMessage {
+  const from = String(raw.from);
+  const kind = String(raw.kind);
+  if (!HELP_KINDS[from]?.includes(kind)) throw invalid({ messages: 'Unknown message.' });
+  if (kind === 'dates' && (!DAY.test(String(raw.startDate)) || !DAY.test(String(raw.endDate)) || String(raw.startDate) > String(raw.endDate))) {
+    throw invalid({ messages: 'Choose a valid date range.' });
+  }
+  return { ...(raw as NewHelpMessage), id: newId('msg'), at } as HelpMessage;
+}
+// strictly increasing, so the "most recently used first" order is never a tie between two chats touched in the same millisecond
+let helpClock = 0;
+const helpNow = () => {
+  helpClock = Math.max(Date.now(), helpClock + 1);
+  return new Date(helpClock).toISOString();
+};
+
+route('GET', '/api/help/chats', (ctx) =>
+  [...chatsOf(ctx.user.id)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(({ messages, ...c }) => ({ ...c, messageCount: messages.length })),
+);
+route('POST', '/api/help/chats', (ctx) => {
+  const list = chatsOf(ctx.user.id);
+  // the owner decides what goes: a full history refuses a new chat instead of dropping an old one
+  if (list.length >= HELP_CHAT_LIMIT) {
+    throw conflict(`You've reached the ${HELP_CHAT_LIMIT}-chat limit. Delete a chat you no longer need to start a new one.`, 'HELP_CHAT_LIMIT');
+  }
+  const title = String(ctx.body.title ?? '').trim().slice(0, 120) || 'New chat';
+  const at = helpNow();
+  const chat: HelpChat = { id: newId('chat'), title, createdAt: at, updatedAt: at, messages: [] };
+  list.push(chat);
+  return chat;
+});
+route('GET', '/api/help/chats/:id', (ctx) => findChat(ctx.user.id, ctx.params.id));
+route('POST', '/api/help/chats/:id/messages', (ctx) => {
+  const chat = findChat(ctx.user.id, ctx.params.id);
+  const raw = Array.isArray(ctx.body.messages) ? (ctx.body.messages as Record<string, unknown>[]) : [];
+  if (!raw.length) throw invalid({ messages: 'Nothing to add.' });
+  const at = helpNow();
+  chat.messages.push(...raw.map((m) => helpMessage(m, at)));
+  chat.updatedAt = at;
+  return chat;
+});
+route('DELETE', '/api/help/chats/:id', (ctx) => {
+  const list = chatsOf(ctx.user.id);
+  const i = list.findIndex((c) => c.id === ctx.params.id);
+  if (i < 0) throw notFound('Chat');
+  list.splice(i, 1);
+  return undefined;
+});

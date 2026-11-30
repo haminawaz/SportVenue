@@ -1,10 +1,11 @@
 'use client';
 
-import { Fragment, useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { CaretRight } from '@phosphor-icons/react';
 
 import { AppText } from './AppText';
+import { useBottomBar } from './bottomBar';
 import { cn } from './cn';
 import { RefreshButton, useRegisterRefresh } from './Refresh';
 
@@ -107,11 +108,14 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 
 /**
  * Save/cancel bar at the end of a form. It sticks to the bottom of the
- * viewport while the form scrolls so the main action is always reachable.
+ * viewport while the form scrolls so the main action is always reachable, and
+ * reports its height so the help button floats above it (bottomBar.ts).
  */
 export function FormActions({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useBottomBar(bar);
   return (
-    <div className="sticky bottom-0 z-20 -mx-4 mt-2 border-t border-border bg-background/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+    <div ref={bar} className="sticky bottom-0 z-20 -mx-4 mt-2 border-t border-border bg-background/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {note && <div className="mr-auto">{note}</div>}
         {children}

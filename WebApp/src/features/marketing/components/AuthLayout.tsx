@@ -45,8 +45,9 @@ type AuthLayoutProps = {
 
 /**
  * Frame for the signed-out screens (log in, get started, password help). On
- * desktop an ink brand panel with the mascot, the title and points sits beside
- * the form; on smaller screens the mascot is a banner above the title. The
+ * desktop a brand panel (soft brand green in light appearance, ink in dark)
+ * with the mascot, the title and points sits beside the form; on smaller
+ * screens the mascot is a banner above the title. The
  * mascot reacts to the form in <main>. Only one mascot is ever mounted. The
  * desktop panel is exactly one screen tall and stays put, so a form that runs
  * longer than the screen never stretches it.
@@ -80,7 +81,7 @@ export function AuthLayout({ eyebrow, title, lead, points, cheer, wide, children
         <ul className="mt-3 flex flex-col gap-3">
           {points.slice(0, 3).map((p) => (
             <li key={p} className="flex items-start gap-2.5">
-              <CheckCircle size={20} weight="fill" className="shrink-0 text-accent lg:text-ink-accent" aria-hidden />
+              <CheckCircle size={20} weight="fill" className="shrink-0 text-accent dark:lg:text-ink-accent" aria-hidden />
               <AppText variant="body-sm" className="flex-1 text-current">
                 {p}
               </AppText>
@@ -93,14 +94,15 @@ export function AuthLayout({ eyebrow, title, lead, points, cheer, wide, children
 
   return (
     <div className="grid min-h-dvh bg-background lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <aside className="hidden flex-col justify-between overflow-hidden bg-ink p-10 text-on-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start xl:p-14">
+      {/* The brand panel: soft brand green in light appearance, ink in dark. */}
+      <aside className="hidden flex-col justify-between overflow-hidden bg-accent-soft p-10 text-text lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start xl:p-14 dark:bg-ink dark:text-on-ink">
         <Link href={routes.welcome} aria-label="SportVenue home" className="self-start">
-          <BrandMark size={32} onInk />
+          <BrandMark size={32} onInk={scheme === 'dark'} />
         </Link>
-        {desktop && <AuthMascot tone="ink" watch={formArea} cheer={cheer} className="my-6 min-h-[260px] flex-1" />}
+        {desktop && <AuthMascot tone={scheme === 'dark' ? 'ink' : 'light'} watch={formArea} cheer={cheer} className="my-6 min-h-[260px] flex-1" />}
         {/* The title renders once, in whichever column is showing, so the page has a single h1. */}
         {desktop && <div className="max-w-[460px]">{intro}</div>}
-        <AppText variant="small" className="text-on-ink-muted" suppressHydrationWarning>
+        <AppText variant="small" className="text-text-muted dark:text-on-ink-muted" suppressHydrationWarning>
           © {new Date().getFullYear()} SportVenue
         </AppText>
       </aside>

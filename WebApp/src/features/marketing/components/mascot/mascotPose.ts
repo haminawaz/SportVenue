@@ -73,6 +73,14 @@ export function afterGreeting(t: number, s: MascotSignals, reduced: boolean): Ma
   return { ...s, errorAt, cheerAt };
 }
 
+/** The right hand `u` seconds into a greeting wave: up, a few waves, back down by WAVE_FOR. */
+export function waveHand(u: number): P {
+  if (u <= 0 || u >= WAVE_FOR) return [...REST_R];
+  const w = Math.sin((Math.PI * u) / WAVE_FOR) ** 0.6;
+  const swing = 0.35 * Math.sin(u * 9);
+  return lerpP(REST_R, [128 + 34 * Math.sin(swing), -78 - 10 * Math.cos(swing)], w);
+}
+
 /** Idle wander when there is nothing to look at. */
 const wander = (t: number): P => [3 * Math.sin(t * 0.5), 2 * Math.sin(t * 0.37 + 1)];
 
@@ -123,12 +131,7 @@ export function poseAt(t: number, signals: MascotSignals, m: MascotSmooth, reduc
   // hands: rest, a greeting wave, chin, over the eyes, a peek, arms up
   let hl: P = [...REST_L];
   let hr: P = [...REST_R];
-  if (!reduced && t < WAVE_FOR) {
-    const w = Math.sin((Math.PI * t) / WAVE_FOR) ** 0.6;
-    const swing = 0.35 * Math.sin(t * 9);
-    const raised: P = [128 + 34 * Math.sin(swing), -78 - 10 * Math.cos(swing)];
-    hr = lerpP(hr, raised, w);
-  }
+  if (!reduced && t < WAVE_FOR) hr = waveHand(t);
   hr = lerpP(hr, [36, 66], m.chin);
   hl = lerpP(hl, [-30, 10], m.cover);
   hr = lerpP(hr, [32, 12], m.cover);

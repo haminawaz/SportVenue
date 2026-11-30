@@ -21,6 +21,7 @@ import {
   Wallet,
 } from '@phosphor-icons/react';
 
+import { HelpAssistant } from '@/features/help/HelpAssistant';
 import { BrandMark } from '@/features/marketing/components/BrandMark';
 import { useUnreadCount } from '@/features/notifications/api';
 import { useOpportunities } from '@/features/opportunities/api';
@@ -109,6 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <LogoutDialog visible={logout} onCancel={() => setLogout(false)} />
+      <HelpAssistant />
     </RefreshProvider>
   );
 }

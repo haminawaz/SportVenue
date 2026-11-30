@@ -19,6 +19,7 @@ export const qk = {
   notifications: ['notifications'] as const,
   billing: ['billing'] as const,
   preferences: ['preferences'] as const,
+  help: ['help'] as const,
 };
 
 /** Everything a booking or payment change can affect. */
