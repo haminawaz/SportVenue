@@ -1,5 +1,6 @@
 ---
 paths:
+  - "backend/**"
   - "**/src/api/**"
   - "**/src/session/**"
   - "**/src/config/**"
@@ -16,9 +17,9 @@ paths:
 
 # Backend, security and data rules
 
-**The API server is not in this repo.** Both apps are clients of an external API (`src/api/client.ts`). The web app falls back to the mock server in `WebApp/src/dev/mockServer/` when `NEXT_PUBLIC_API_URL` is unset.
+**The API server is in `backend/` and has only authentication so far.** Both apps are clients of it (`src/api/client.ts`). The web app uses the mock server in `WebApp/src/dev/mockServer/` unless `NEXT_PUBLIC_API_URL` is set and `NEXT_PUBLIC_USE_MOCKS` is `0`.
 
-Server-side items below (database, password hashing, CORS, rate limiting, CSRF, email sending, data retention) apply to that external backend, or to server code added here later: route handlers, `proxy.ts`, server actions. When auditing, mark them BLOCKED or NOT APPLICABLE unless the code is available. Never invent backend services. The client-side items always apply.
+Server-side items below (database, password hashing, CORS, rate limiting, CSRF, email sending, data retention) apply to `backend/`, and to any route handlers, `proxy.ts` or server actions. When auditing a feature the backend does not have yet, mark them NOT APPLICABLE. Never invent backend services. The client-side items always apply.
 
 ## Secrets and environment variables
 
@@ -33,7 +34,7 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 - Hash passwords with Argon2id (or another current secure algorithm). Never store or log plaintext passwords.
 - Sessions expire, are invalidated on logout and on password reset, and cookies are `Secure`, `HttpOnly` and `SameSite` as appropriate.
 - Protect state-changing requests against CSRF when using cookie auth.
-- Store tokens client-side only through the session layer (`src/session/tokenStorage.ts`). On mobile, keep them in `expo-secure-store`. On 401, sign the user out via `onUnauthorized`.
+- The live web session is an `HttpOnly` cookie: never put its token where scripts can read it. Other tokens are stored client-side only through the session layer (`src/session/tokenStorage.ts`). On mobile, keep them in `expo-secure-store`. On 401, sign the user out via `onUnauthorized`.
 
 ## Authorization
 

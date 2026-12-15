@@ -113,11 +113,17 @@ const dayName = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'lo
 /** Clicks a day on the open range calendar, paging months until it is shown. */
 async function pickDay(user: ReturnType<typeof userEvent.setup>, date: string) {
   const name = new RegExp(`^${dayName.format(new Date(`${date}T00:00:00Z`))}(,|$)`);
+  // Finding a button by role among 200 takes jsdom over 100 ms, so do it once, not for every month.
+  const previous = screen.getByRole('button', { name: 'Previous month' });
+  const next = screen.getByRole('button', { name: 'Next month' });
   for (let i = 0; i < 24; i++) {
-    const day = screen.queryByRole('button', { name });
-    if (day) return user.click(day);
+    const day = document.querySelector(`[data-date="${date}"]`);
+    if (day) {
+      expect(day).toHaveAccessibleName(name);
+      return user.click(day);
+    }
     const shown = document.querySelector('[data-date]')?.getAttribute('data-date') ?? '';
-    await user.click(screen.getByRole('button', { name: date < shown ? 'Previous month' : 'Next month' }));
+    await user.click(date < shown ? previous : next);
   }
   throw new Error(`No day button for ${date}`);
 }

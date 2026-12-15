@@ -2,11 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQueryClient } from '@tanstack/react-query';
 
 import { apiRequest, configureApiAuth } from '@/api/client';
+import { USE_MOCKS } from '@/config/env';
 
-import { tokenStorage } from './tokenStorage';
+import { SESSION_MARKER_KEY, sessionMarker, tokenStorage } from './tokenStorage';
 import type { FacilityContext, MeResponse, Session } from './types';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
+
+/** How long a log-out may take to reach the server before it is left to the next page load. */
+const SIGN_OUT_TIMEOUT_MS = 10_000;
 
 type AuthValue = {
   status: Status;
@@ -50,10 +54,13 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
   const [status, setStatus] = useState<Status>(initialSession ? 'signedIn' : 'loading');
   const [session, setSession] = useState<Session | null>(initialSession ?? null);
   const tokenRef = useRef<string | null>(null);
+  const pendingSignOut = useRef<Promise<void>>(Promise.resolve());
 
   const clearLocal = useCallback(async () => {
     tokenRef.current = null;
     await tokenStorage.clear();
+    // A log-out the server has not confirmed yet still has to be finished.
+    if (sessionMarker.get() === 'signedIn') sessionMarker.clear();
     queryClient.clear();
     setSession(null);
     setStatus('signedOut');
@@ -68,16 +75,28 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
     });
   }, [clearLocal]);
 
+  /** Only the server can end a cookie session. Never fails: until it succeeds, the marker asks the next page load to try again. */
+  const endServerSession = useCallback(() => {
+    if (!USE_MOCKS) sessionMarker.set('signingOut');
+    pendingSignOut.current = apiRequest('/api/auth/sign-out', { method: 'POST', signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS) }).then(
+      () => {
+        if (sessionMarker.get() === 'signingOut') sessionMarker.clear();
+      },
+      () => {},
+    );
+  }, []);
+
   useEffect(() => {
     if (initialSession) return;
     let cancelled = false;
-    (async () => {
-      const token = await tokenStorage.get();
-      if (!token) {
+
+    const load = async () => {
+      if (USE_MOCKS) tokenRef.current = await tokenStorage.get();
+      else if (sessionMarker.get() === 'signingOut') endServerSession();
+      if (USE_MOCKS ? !tokenRef.current : sessionMarker.get() !== 'signedIn') {
         if (!cancelled) setStatus('signedOut');
         return;
       }
-      tokenRef.current = token;
       try {
         const me = await apiRequest<MeResponse>('/api/me');
         if (!cancelled) {
@@ -85,21 +104,43 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
           setStatus('signedIn');
         }
       } catch {
-        if (!cancelled) await clearLocal();
+        // A 401 has already cleared the session (onUnauthorized). After anything
+        // else, such as being offline, it may still be good on the next load.
+        if (!cancelled) setStatus('signedOut');
       }
-    })();
+    };
+    void load();
+
+    // All tabs share the cookie. When another tab logs out or in, follow it, so
+    // this one never shows one owner's data while acting as another.
+    const onStorage = (event: StorageEvent) => {
+      if (USE_MOCKS || (event.key !== SESSION_MARKER_KEY && event.key !== null)) return;
+      queryClient.clear();
+      setSession(null);
+      setStatus(event.newValue === 'signedIn' ? 'loading' : 'signedOut');
+      if (event.newValue === 'signedIn') void load();
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
       cancelled = true;
+      window.removeEventListener('storage', onStorage);
     };
-  }, [initialSession, clearLocal]);
+  }, [initialSession, endServerSession, queryClient]);
 
   const signIn = useCallback(async (email: string, password: string, opts?: { beforeEnter?: (session: Session) => Promise<void> }) => {
-    const { accessToken } = await apiRequest<{ accessToken: string }>('/api/auth/sign-in', {
+    // A log-out still on its way would remove the cookie this is about to set.
+    await pendingSignOut.current;
+    const demo = await apiRequest<{ accessToken: string } | undefined>('/api/auth/sign-in', {
       method: 'POST',
       body: { email: email.trim(), password },
     });
-    tokenRef.current = accessToken;
-    await tokenStorage.set(accessToken);
+    if (demo) {
+      tokenRef.current = demo.accessToken;
+      await tokenStorage.set(demo.accessToken);
+    } else {
+      // The live API answers with a cookie instead of a token.
+      sessionMarker.set('signedIn');
+    }
     const me = await apiRequest<MeResponse>('/api/me');
     const next = toSession(me);
     await opts?.beforeEnter?.(next);
@@ -108,13 +149,11 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
   }, []);
 
   const signOut = useCallback(async () => {
-    try {
-      await apiRequest('/api/auth/sign-out', { method: 'POST' });
-    } catch {
-      // Signing out locally must always succeed, even offline.
-    }
+    // Signing out locally must always succeed, even offline, so don't wait for
+    // the server. It is asked first, because a demo session needs its token for that.
+    endServerSession();
     await clearLocal();
-  }, [clearLocal]);
+  }, [clearLocal, endServerSession]);
 
   const refreshSession = useCallback(async () => {
     const me = await apiRequest<MeResponse>('/api/me');

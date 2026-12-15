@@ -48,6 +48,13 @@ export function useResetLink(token: string) {
   });
 }
 
+/** Confirms the email behind a link. A 410 means invalid, expired or already used (see the error code). */
+export function useVerifyEmail() {
+  return useMutation({
+    mutationFn: (token: string) => apiRequest<void>('/api/auth/verify-email', { method: 'POST', body: { token } }),
+  });
+}
+
 export function useResetPassword() {
   return useMutation({
     mutationFn: (input: { token: string; password: string }) => apiRequest<void>('/api/auth/reset-password', { method: 'POST', body: input }),

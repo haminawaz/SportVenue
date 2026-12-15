@@ -46,6 +46,7 @@ import { ForgotPasswordScreen } from '@/features/marketing/screens/ForgotPasswor
 import { RequestDemoScreen } from '@/features/marketing/screens/RequestDemoScreen';
 import { ResetPasswordScreen } from '@/features/marketing/screens/ResetPasswordScreen';
 import { SignInScreen } from '@/features/marketing/screens/SignInScreen';
+import { VerifyEmailScreen } from '@/features/marketing/screens/VerifyEmailScreen';
 import { NotificationDetailScreen, NotificationsScreen } from '@/features/notifications/screens/NotificationScreens';
 import { OpportunitiesScreen } from '@/features/opportunities/screens/OpportunitiesScreen';
 import { OpportunityDetailScreen } from '@/features/opportunities/screens/OpportunityDetailScreen';
@@ -193,6 +194,15 @@ describe('signed-out screens', () => {
     show(<ResetPasswordScreen />, { signedIn: false });
     expect(screen.getAllByRole('heading', { name: 'This link is not valid' }).length).toBeGreaterThan(0);
     expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
+  });
+
+  test('confirming an email waits for a press, then explains a link that is not valid', async () => {
+    const user = userEvent.setup();
+    show(<VerifyEmailScreen />, { signedIn: false, search: 'token=made-up' });
+    expect(screen.getAllByRole('heading', { name: 'Confirm your email' }).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Confirm my email' }));
+    expect((await screen.findAllByRole('heading', { name: 'This link is not valid' }, SLOW)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/sign-in');
   });
 });
 
@@ -444,7 +454,7 @@ describe('facility and account', () => {
 describe('insights', () => {
   test('notifications list and detail', async () => {
     const r = show(<NotificationsScreen />);
-    expect(await screen.findByText('Court 3 is in maintenance', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('Squash Court is in maintenance', undefined, SLOW)).toBeInTheDocument();
     r.unmount();
     show(<NotificationDetailScreen />, { params: { id: 'ntf_4' } });
     expect(await screen.findByRole('button', { name: 'Open court' }, SLOW)).toBeInTheDocument();

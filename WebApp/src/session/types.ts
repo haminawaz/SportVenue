@@ -1,4 +1,4 @@
-import type { Facility, UserProfile } from '@/domain/types';
+import type { UserProfile } from '@/domain/types';
 
 export type FacilityContext = {
   id: string;
@@ -12,7 +12,7 @@ export type FacilityContext = {
 /**
  * SportVenue has exactly one role: the facility owner. A signed-in session can
  * do everything in the app; the backend still authorises every request
- * against the access token.
+ * against the session.
  */
 export type Session = {
   user: Pick<UserProfile, 'id' | 'firstName' | 'lastName' | 'email' | 'role'> & { phone?: string };
@@ -20,5 +20,5 @@ export type Session = {
   facility: FacilityContext;
 };
 
-/** Shape of GET /api/me. */
-export type MeResponse = { user: UserProfile; facility: Facility };
+/** Shape of GET /api/me. The session needs only these facility fields; the full profile comes from /api/facility. */
+export type MeResponse = { user: UserProfile; facility: FacilityContext };

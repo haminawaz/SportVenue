@@ -22,9 +22,22 @@ Only `NEXT_PUBLIC_*` variables reach the browser, so none of them may hold a sec
 
 | Variable | Purpose |
 | --- | --- |
-| `NEXT_PUBLIC_API_URL` | Base URL of the live SportVenue API. Empty means mock mode. Also added to the CSP `connect-src`. |
-| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mock server, `0` forces the live API. Defaults to mocks when no API URL is set. |
+| `NEXT_PUBLIC_API_URL` | Base URL of the live SportVenue API (`../backend`), without a path. Empty means mock mode. Also added to the CSP `connect-src`. |
+| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mock server, `0` forces the live API. The committed `.env` files set `1`, so going live needs `0` as well as the API URL. |
 | `NEXT_PUBLIC_SITE_URL` | The production address, for example `https://example.com`. **Required before launch**: canonical URLs, the sitemap, Open Graph images, JSON-LD and `llms.txt` links are absolute only once it is set. On Vercel, `VERCEL_PROJECT_PRODUCTION_URL` is used when it is missing. |
+
+## Use the live API
+
+Start the backend first (see `../backend/README.md`), then put this in `WebApp/.env.local` and restart `npm run dev`:
+
+```bash
+NEXT_PUBLIC_USE_MOCKS=0
+NEXT_PUBLIC_API_URL=http://localhost:4000
+```
+
+Only authentication is built so far: log in, log out, password reset and email confirmation. The other screens show their error states until their endpoints exist. Delete the file to go back to demo data.
+
+With the live API, the session is an `HttpOnly` cookie, so no token is kept in the browser's storage. The web app and the API must share a site, such as `app.example.com` and `api.example.com`, or the browser will not send the cookie.
 
 ## Checks
 
@@ -40,7 +53,7 @@ npm run build
 - `/privacy`, `/terms` and `/cookies` render `src/features/legal/content.ts`. The mobile app shows the same text; keep `MobileApp/src/features/legal/content.ts` identical.
 - The operator's legal name, address, contact email, governing law, EU/UK representative and service providers live in `src/config/legal.ts`. **Fill them in before launch.** Until then the pages show a "Draft" note and mark each missing detail as pending.
 - The policies were drafted from what the app actually collects and stores. Have a qualified lawyer review them before launch.
-- The cookie banner (`src/features/legal/CookieConsent.tsx`) stores the visitor's choice for 12 months. The site sets no cookies and loads no third-party scripts. **Any analytics or other optional tool added later must check `hasConsent('analytics')` from `src/lib/consent.ts` before it runs**, be listed in the Cookie Policy, and be allowed in the CSP in `next.config.ts`.
+- The cookie banner (`src/features/legal/CookieConsent.tsx`) stores the visitor's choice for 12 months. The only cookie is the sign-in session set by the live API, which needs no consent; demo builds set none. The site loads no third-party scripts. **Any analytics or other optional tool added later must check `hasConsent('analytics')` from `src/lib/consent.ts` before it runs**, be listed in the Cookie Policy, and be allowed in the CSP in `next.config.ts`.
 
 ## SEO and security
 

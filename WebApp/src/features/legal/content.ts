@@ -194,7 +194,7 @@ const privacy: LegalDocument = {
       id: 'security',
       heading: 'How we protect it',
       blocks: [
-        'Connections to SportVenue are encrypted with HTTPS, and the website sends security headers that block common attacks. In a browser, your sign-in lasts only until you close the tab. In the mobile app, it is kept in the device’s secure storage. Password reset links work once and expire after 30 minutes, and resetting your password signs out every device.',
+        'Connections to SportVenue are encrypted with HTTPS, and the website sends security headers that block common attacks. In a browser, your sign-in lasts up to 7 days, or until you log out, and is kept in a cookie that scripts on the page cannot read. In the mobile app, it is kept in the device’s secure storage. Password reset links work once and expire after 30 minutes, and resetting your password signs out every device.',
         'No system is perfectly secure. If a data breach puts your rights at risk, we will tell you and the authorities when the law requires it.',
       ],
     },
@@ -366,7 +366,7 @@ const cookies: LegalDocument = {
       id: 'summary',
       heading: 'In short',
       blocks: [
-        'SportVenue doesn’t use advertising or tracking cookies. The website sets no cookies at all. It uses a small amount of browser storage that it needs to work, and the mobile app uses the device’s secure storage the same way.',
+        'SportVenue doesn’t use advertising or tracking cookies. The website sets one cookie, when you log in, to keep you signed in. Otherwise it uses a small amount of browser storage that it needs to work, and the mobile app uses the device’s secure storage the same way.',
         'Analytics is an optional category that stays off unless you switch it on. We don’t use any analytics tools today.',
         { action: 'cookie-settings' },
       ],
@@ -379,11 +379,13 @@ const cookies: LegalDocument = {
           table: {
             head: ['Name', 'Kind', 'Why', 'How long'],
             rows: [
-              ['sportvenue.accessToken', 'Session storage · strictly necessary', 'Keeps you signed in on this tab', 'Until you close the tab or log out'],
+              ['__Host-sportvenue_session', 'Cookie · strictly necessary', 'Keeps you signed in', '7 days, or until you log out'],
+              ['sportvenue.session', 'Local storage · strictly necessary', 'Remembers whether you are signed in, so the website knows when to check', 'Until you log out'],
               ['sportvenue.navDepth', 'Session storage · strictly necessary', 'Lets the in-app Back button return to the screen you came from', 'Until you close the tab'],
               ['sportvenue.appearance', 'Local storage · set when you choose', 'Remembers the light or dark theme you picked', 'Until you change it or clear your browser data'],
               ['sportvenue.navLayout', 'Local storage · set when you choose', 'Remembers whether you keep the navigation at the side or the top on the website', 'Until you change it or clear your browser data'],
               ['sportvenue.consent', 'Local storage · strictly necessary', 'Remembers your cookie choices', '12 months, then we ask again'],
+              ['sportvenue.accessToken', 'Session storage · demo versions only', 'Keeps you signed in to a demo on this tab', 'Until you close the tab or log out'],
               ['sportvenue.mock.auth', 'Local storage · demo versions only', 'Keeps the sample sign-in working in a demo', 'Until you clear your browser data'],
             ],
           },

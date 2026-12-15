@@ -27,6 +27,7 @@ export default function robots(): MetadataRoute.Robots {
         '/settings',
         '/more',
         '/reset-password',
+        '/verify-email',
       ],
     },
     ...(SITE_URL ? { sitemap: new URL('/sitemap.xml', SITE_URL).toString(), host: SITE_URL.origin } : {}),

@@ -1,0 +1,147 @@
+import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+
+import { inTransaction, type Database, type Transaction } from '../../db/client.ts';
+import { isUniqueViolation } from '../../db/errors.ts';
+import { facilities, sessions, users, userTokens, type UserTokenPurpose } from '../../db/schema/index.ts';
+import type { AuthContext } from '../../http/authenticate.ts';
+import type { RegisterInput } from './schemas.ts';
+
+/** Every query authentication makes. No rules here: the service decides, this file reads and writes. */
+
+/** The database's clock, so every instance agrees on what has expired. */
+const now = sql`now()`;
+
+export async function findUserByEmail(db: Database, email: string) {
+  const [user] = await db
+    .select({ id: users.id, email: users.email, passwordHash: users.passwordHash, status: users.status, emailVerifiedAt: users.emailVerifiedAt })
+    .from(users)
+    .where(eq(users.email, email));
+  return user ?? null;
+}
+
+/** Creates the facility and its owner together, or neither. Null when the email already has an account. */
+export async function createOwner(db: Database, input: Omit<RegisterInput, 'password'> & { passwordHash: string }) {
+  try {
+    return await inTransaction(db, async (tx) => {
+      const [facility] = await tx.insert(facilities).values({ name: input.facilityName, timezone: input.timezone, currency: input.currency }).returning({ id: facilities.id });
+      const [user] = await tx
+        .insert(users)
+        .values({
+          facilityId: facility!.id,
+          email: input.email,
+          passwordHash: input.passwordHash,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          phone: input.phone,
+        })
+        .returning({ id: users.id, email: users.email });
+      return user!;
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, 'users_email_unique')) return null;
+    throw error;
+  }
+}
+
+type NewSession = { userId: string; passwordHash: string; tokenHash: string; expiresAt: Date; replaces: string | undefined };
+
+/**
+ * Opens a session, and removes the one this browser had and the user's expired
+ * ones. False if the password changed since it was checked: without that, a
+ * sign-in running alongside a password reset could outlive it.
+ */
+export async function createSession(db: Database, { userId, passwordHash, tokenHash, expiresAt, replaces }: NewSession) {
+  return inTransaction(db, async (tx) => {
+    const [current] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.passwordHash, passwordHash), eq(users.status, 'ACTIVE')))
+      .for('share');
+    if (!current) return false;
+    await tx.delete(sessions).where(and(eq(sessions.userId, userId), lte(sessions.expiresAt, now)));
+    if (replaces) await tx.delete(sessions).where(eq(sessions.tokenHash, replaces));
+    await tx.insert(sessions).values({ tokenHash, userId, expiresAt });
+    return true;
+  });
+}
+
+/** The user and facility behind a session, if it has not expired and the account is active. */
+export async function findSession(db: Database, tokenHash: string): Promise<AuthContext | null> {
+  const [row] = await db
+    .select({
+      user: { id: users.id, firstName: users.firstName, lastName: users.lastName, email: users.email, phone: users.phone, role: users.role },
+      facility: { id: facilities.id, name: facilities.name, timezone: facilities.timezone, currency: facilities.currency },
+    })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .innerJoin(facilities, eq(facilities.id, users.facilityId))
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now), eq(users.status, 'ACTIVE')));
+  return row ?? null;
+}
+
+export async function deleteSession(db: Database, tokenHash: string) {
+  await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
+}
+
+/** Stores a new link for the user. Their earlier link of the same kind stops working. */
+export async function saveUserToken(db: Database, token: { userId: string; purpose: UserTokenPurpose; tokenHash: string; expiresAt: Date }) {
+  await db
+    .insert(userTokens)
+    .values(token)
+    .onConflictDoUpdate({
+      target: [userTokens.userId, userTokens.purpose],
+      set: { tokenHash: token.tokenHash, expiresAt: token.expiresAt, usedAt: null, createdAt: now },
+    });
+}
+
+export async function findUserToken(db: Database, purpose: UserTokenPurpose, tokenHash: string) {
+  const [row] = await db
+    .select({
+      email: users.email,
+      status: users.status,
+      used: sql<boolean>`${userTokens.usedAt} is not null`,
+      expired: sql<boolean>`${userTokens.expiresAt} <= now()`,
+    })
+    .from(userTokens)
+    .innerJoin(users, eq(users.id, userTokens.userId))
+    .where(and(eq(userTokens.tokenHash, tokenHash), eq(userTokens.purpose, purpose)));
+  return row ?? null;
+}
+
+/** Uses up a link. One statement, so of two simultaneous requests only one gets the user id. */
+async function redeemToken(tx: Transaction, purpose: UserTokenPurpose, tokenHash: string) {
+  const [row] = await tx
+    .update(userTokens)
+    .set({ usedAt: now })
+    .where(and(eq(userTokens.tokenHash, tokenHash), eq(userTokens.purpose, purpose), isNull(userTokens.usedAt), gt(userTokens.expiresAt, now)))
+    .returning({ userId: userTokens.userId });
+  return row?.userId ?? null;
+}
+
+/** Keeps the first confirmation date if there is one. */
+const verifiedNow = sql`coalesce(${users.emailVerifiedAt}, now())`;
+
+/**
+ * Sets the new password, uses up the link and signs the user out everywhere,
+ * all or nothing. Opening the link also proves the inbox is theirs, so it
+ * confirms the email. Null when the link can no longer be used.
+ */
+export async function resetPassword(db: Database, tokenHash: string, passwordHash: string) {
+  return inTransaction(db, async (tx) => {
+    const userId = await redeemToken(tx, 'PASSWORD_RESET', tokenHash);
+    if (!userId) return null;
+    const [user] = await tx.update(users).set({ passwordHash, emailVerifiedAt: verifiedNow }).where(eq(users.id, userId)).returning({ id: users.id, email: users.email });
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    return user!;
+  });
+}
+
+/** Confirms the email behind a link. Null when the link can no longer be used. */
+export async function verifyEmail(db: Database, tokenHash: string) {
+  return inTransaction(db, async (tx) => {
+    const userId = await redeemToken(tx, 'EMAIL_VERIFICATION', tokenHash);
+    if (!userId) return null;
+    await tx.update(users).set({ emailVerifiedAt: verifiedNow }).where(eq(users.id, userId));
+    return { id: userId };
+  });
+}

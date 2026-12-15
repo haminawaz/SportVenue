@@ -232,6 +232,11 @@ route('POST', '/api/auth/reset-password', ({ body }) => {
   return undefined;
 }, true);
 
+/** The demo owners are already confirmed and it sends no email, so no confirmation link is ever valid here. */
+route('POST', '/api/auth/verify-email', () => {
+  throw new ApiError(410, 'This link is not valid. Log in to get a new one.', 'VERIFY_INVALID');
+}, true);
+
 route('POST', '/api/leads', ({ body }) => {
   const errors: Record<string, string> = {};
   if (String(body.name ?? '').trim().length < 2) errors.name = 'Enter your name.';

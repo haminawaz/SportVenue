@@ -1,15 +1,18 @@
 # SportVenue
 
-Monorepo with two client apps for court venues (padel, tennis, futsal, squash): bookings, payments, customers, pricing.
+Monorepo with two client apps and their API for court venues (padel, tennis, futsal, squash): bookings, payments, customers, pricing.
 
 | App | Stack | Verify with |
 | --- | --- | --- |
 | `WebApp/` | Next.js 16 (App Router), React 19, Tailwind 4, TanStack Query, Vitest | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 | `MobileApp/` | Expo SDK 57, Expo Router (`src/app/`), React Native, TanStack Query, Jest | `npm run lint`, `npm run typecheck`, `npm test`, `npx expo-doctor` |
 
-Each app has its own `CLAUDE.md` → `AGENTS.md`. Read it before touching that app; framework versions there are newer than training data.
+| `backend/` | Node.js, Express 5, PostgreSQL, Drizzle ORM, Vitest | `npm run lint`, `npm run typecheck`, `npm test` (needs the test database), `npm run build` |
 
-- **There is no backend in this repo.** Both apps call an external API through `src/api/client.ts` (`NEXT_PUBLIC_API_URL` on web). With no API URL set, the web app runs on the seeded mock server in `WebApp/src/dev/mockServer/`.
+Each client app has its own `CLAUDE.md` → `AGENTS.md`. Read it before touching that app; framework versions there are newer than training data.
+
+- **The backend has only authentication so far** (`backend/README.md`, `backend/docs/architecture.md`). Both apps call the API through `src/api/client.ts` (`NEXT_PUBLIC_API_URL` on web). By default the web app runs on the seeded mock server in `WebApp/src/dev/mockServer/`, which still defines the contract for everything the backend does not have yet.
+- The web app signs in to the live API with an `HttpOnly` cookie. The mobile app still expects an access token, which the backend does not issue yet.
 - Public site details (name, description, site URL, indexable paths) live in `WebApp/src/config/site.ts`. The site URL comes from `NEXT_PUBLIC_SITE_URL` and is never hard-coded.
 - Legal pages (`/privacy`, `/terms`, `/cookies`) render `src/features/legal/content.ts`, which must stay identical in both apps. Operator details (legal name, address, contact email, governing law, providers) live in `src/config/legal.ts` in each app and are still pending: never fill them with guesses.
 - No analytics or tracking exists. Any optional tool added later must check `hasConsent('analytics')` from `src/lib/consent.ts` (both apps) before it runs, and must be listed in the Cookie Policy.

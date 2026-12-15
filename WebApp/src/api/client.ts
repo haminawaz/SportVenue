@@ -87,6 +87,8 @@ export async function apiRequest<T>(path: string, { method = 'GET', query, body,
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      // The session is an HttpOnly cookie on the API's host; browsers leave it out of cross-origin requests without this.
+      credentials: 'include',
       signal,
     });
   } catch (error) {

@@ -1,0 +1,12 @@
+/node_modules
+/dist
+/coverage
+*.tsbuildinfo
+npm-debug.log*
+
+# Secrets. Only the example, which holds placeholders, is committed.
+.env*
+!.env.example
+
+# Emails written to disk in development. They contain live sign-in links.
+/.outbox

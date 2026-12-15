@@ -17,7 +17,7 @@ import { Portal } from '@/ui/Overlay';
  * badge would sit on the sidebar and the form save bars, so the same settings
  * live under Settings > General instead.
  */
-const BADGE_PATHS = ['/welcome', '/sign-in', '/request-demo', '/forgot-password', '/reset-password', '/privacy', '/terms', '/cookies'];
+const BADGE_PATHS = ['/welcome', '/sign-in', '/request-demo', '/forgot-password', '/reset-password', '/verify-email', '/privacy', '/terms', '/cookies'];
 
 /** What the server renders: choices live in the browser, so nothing shows until hydration. */
 const UNKNOWN = 'unknown' as const;
