@@ -88,12 +88,28 @@ describe('courts', () => {
     expect(new Set(day.slots.map((s) => s.status))).toEqual(new Set(['CLOSED']));
   });
 
-  test('names are unique in any case, and the plan limits how many there are, also all at once', async () => {
+  test('names are unique in any case, and the plan limits how many there are', async () => {
     await jo.post('/api/courts', COURT);
     expect((await errorsOf('POST', '/api/courts', { ...COURT, name: 'COURT 1' })).fieldErrors).toEqual({ name: 'Another court already uses this name.' });
-    const answers = await Promise.all(Array.from({ length: 6 }, (_, i) => jo.try('POST', '/api/courts', { ...COURT, name: `Extra ${i}` })));
-    expect(answers.map((a) => a.status).sort()).toEqual([201, 201, 201, 409, 409, 409]);
+    for (const name of ['Court 2', 'Court 3', 'Court 4']) await jo.post('/api/courts', { ...COURT, name });
     expect(await errorsOf('POST', '/api/courts', { ...COURT, name: 'One more' })).toMatchObject({ code: 'PLAN_LIMIT', message: 'Your plan includes 4 courts. Upgrade to add more.' });
+  });
+
+  test('two courts added at the same moment cannot both take the last place in the plan', async () => {
+    for (const name of ['Court 1', 'Court 2', 'Court 3']) await jo.post('/api/courts', { ...COURT, name });
+    // Holding the facility makes both requests wait, so they really do meet.
+    const blocker = await t.db.$client.connect();
+    const waiting = async () => (await t.db.$client.query<{ n: number }>('select count(*)::int as n from pg_locks where not granted')).rows[0]!.n;
+    try {
+      await blocker.query('begin');
+      await blocker.query('select 1 from facilities for update');
+      const both = Promise.all(['Left', 'Right'].map((name) => jo.try('POST', '/api/courts', { ...COURT, name })));
+      await vi.waitFor(async () => expect(await waiting()).toBeGreaterThanOrEqual(2), { timeout: 5_000 });
+      await blocker.query('commit');
+      expect((await both).map((answer) => answer.status).sort()).toEqual([201, 409]);
+    } finally {
+      blocker.release();
+    }
   });
 
   test('explains what is wrong', async () => {

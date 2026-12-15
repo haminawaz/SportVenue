@@ -49,6 +49,18 @@ describe('signing up', () => {
     expect(await me(await signIn(t, JO))).toBe(200);
   });
 
+  test('a password link stops working if the account goes back to waiting', async () => {
+    await t.post('/api/auth/register', newOwner(JO));
+    await t.post('/api/auth/verify-email', { token: await t.linkTo(JO) });
+    await t.auth.activate(JO);
+    const token = await t.linkTo(JO);
+    expect((await t.get(`/api/auth/reset-password/${token}`)).status).toBe(200);
+    await t.owner.query("update users set status = 'PENDING' where email = $1", [JO]);
+    expect((await t.get(`/api/auth/reset-password/${token}`)).json()).toMatchObject({ code: 'RESET_INVALID' });
+    expect((await t.post('/api/auth/reset-password', { token, password: PASSWORD })).status).toBe(410);
+    expect(await userRow(JO)).toMatchObject({ password_hash: null });
+  });
+
   test('an email that is taken gets the same answer, changes nothing, and tells only its owner', async () => {
     await createVerifiedOwner(t, JO);
     const before = await userRow(JO);

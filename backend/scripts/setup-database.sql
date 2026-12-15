@@ -46,8 +46,6 @@ SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sportvenue_owner') AS c
 -- A stuck query or a forgotten transaction must not hold a connection or a lock for long.
 ALTER ROLE sportvenue_app SET statement_timeout = '10s';
 ALTER ROLE sportvenue_app SET idle_in_transaction_session_timeout = '10s';
--- Compiling a query pays off for long reports. Ours are short, and it made lists about twice as slow.
-ALTER ROLE sportvenue_app SET jit = off;
 
 SELECT format('CREATE DATABASE %I OWNER sportvenue_owner', :'db')
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec
