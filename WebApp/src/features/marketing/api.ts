@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { apiRequest } from '@/api/client';
+import { REGION } from '@/config/region';
 
 /** Why the owner filled in the form: sign up, see a demo first, or get pricing. */
 export type LeadIntent = 'start' | 'demo' | 'quote';
@@ -16,10 +17,30 @@ export type DemoRequest = {
   note?: string;
 };
 
-/** Public endpoint: no session needed. */
+/** This device's time zone if it is one we offer, because that is most likely where the facility is. The owner can change it in the facility settings. */
+function likelyTimeZone() {
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return REGION.timeZones.includes(here) ? here : REGION.timeZone;
+}
+
+/**
+ * Public endpoints: no session needed. "Get started" signs the owner up: the
+ * account waits for approval, and the answer is the same if the email already
+ * has one. The other two are requests we answer by hand.
+ */
 export function useRequestDemo() {
   return useMutation({
-    mutationFn: (input: DemoRequest) => apiRequest<{ id: string }>('/api/leads', { method: 'POST', body: input }),
+    mutationFn: ({ intent = 'start', ...input }: DemoRequest) =>
+      intent === 'start'
+        ? apiRequest<unknown>('/api/auth/register', { method: 'POST', body: { ...input, timezone: likelyTimeZone(), currency: REGION.currency } })
+        : apiRequest<unknown>('/api/leads', { method: 'POST', body: { ...input, intent } }),
+  });
+}
+
+/** Sends the confirmation link again. The answer is the same whatever the address. */
+export function useResendVerification() {
+  return useMutation({
+    mutationFn: (email: string) => apiRequest<unknown>('/api/auth/resend-verification', { method: 'POST', body: { email } }),
   });
 }
 
@@ -48,10 +69,14 @@ export function useResetLink(token: string) {
   });
 }
 
-/** Confirms the email behind a link. A 410 means invalid, expired or already used (see the error code). */
+/**
+ * Confirms the email behind a link, and says whether that account is already
+ * active or still waiting for approval. A 410 means invalid, expired or
+ * already used (see the error code).
+ */
 export function useVerifyEmail() {
   return useMutation({
-    mutationFn: (token: string) => apiRequest<void>('/api/auth/verify-email', { method: 'POST', body: { token } }),
+    mutationFn: (token: string) => apiRequest<{ status: 'PENDING' | 'ACTIVE' }>('/api/auth/verify-email', { method: 'POST', body: { token } }),
   });
 }
 

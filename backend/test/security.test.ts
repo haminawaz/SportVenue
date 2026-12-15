@@ -201,7 +201,7 @@ describe('what leaves the server', () => {
 test('everything needs a session except the public routes, even addresses that do not exist', async () => {
   const cookie = await signIn(t, JO);
   for (const url of ['/', '/api/bookings', '/api/me/anything', '/API/ME', '/api/me/']) expect([url, (await t.get(url)).status]).toEqual([url, 401]);
-  const missing = await t.get('/api/bookings', cookie);
+  const missing = await t.get('/api/nothing-here', cookie);
   expect([missing.status, missing.json()]).toEqual([404, { code: 'NOT_FOUND', message: 'Not found.' }]);
 });
 

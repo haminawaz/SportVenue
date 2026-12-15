@@ -9,12 +9,22 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-`NEXT_PUBLIC_USE_MOCKS=1` enables the in-browser mock server (`src/dev/mockServer`). On the log-in screen, the demo buttons fill in a sample owner:
+In development the app uses the real API at `http://localhost:4000`, so start the backend first. [../backend/README.md](../backend/README.md) explains how, and how to create the first account.
+
+### Use the demo data instead
+
+Without a backend, put this in `WebApp/.env.development.local` and restart `npm run dev`:
+
+```bash
+NEXT_PUBLIC_USE_MOCKS=1
+```
+
+This starts the in-browser mock server (`src/dev/mockServer`). On the log-in screen, the demo buttons fill in a sample owner:
 
 - Seeded facility: `john@baselinepadel.example` / `sportvenue123`
 - Empty facility: `emma@greenlinearena.example` / `sportvenue123`
 
-Mock data lives in memory and resets when the page reloads. In mock mode nothing leaves the browser: the "Get started" form says so and does not promise a reply.
+Mock data lives in memory and resets when the page reloads. In mock mode nothing leaves the browser: the "Get started" form says so and does not promise a reply. Most of the unit tests use it too.
 
 ## Environment variables
 
@@ -23,19 +33,12 @@ Only `NEXT_PUBLIC_*` variables reach the browser, so none of them may hold a sec
 | Variable | Purpose |
 | --- | --- |
 | `NEXT_PUBLIC_API_URL` | Base URL of the live SportVenue API (`../backend`), without a path. Empty means mock mode. Also added to the CSP `connect-src`. |
-| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mock server, `0` forces the live API. The committed `.env` files set `1`, so going live needs `0` as well as the API URL. |
+| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mock server, `0` forces the live API. `.env.development` sets `0`. `.env.production` sets `1`, so that a demo deployment works without a server. |
 | `NEXT_PUBLIC_SITE_URL` | The production address, for example `https://example.com`. **Required before launch**: canonical URLs, the sitemap, Open Graph images, JSON-LD and `llms.txt` links are absolute only once it is set. On Vercel, `VERCEL_PROJECT_PRODUCTION_URL` is used when it is missing. |
 
-## Use the live API
+## Go live
 
-Start the backend first (see `../backend/README.md`), then put this in `WebApp/.env.local` and restart `npm run dev`:
-
-```bash
-NEXT_PUBLIC_USE_MOCKS=0
-NEXT_PUBLIC_API_URL=http://localhost:4000
-```
-
-Only authentication is built so far: log in, log out, password reset and email confirmation. The other screens show their error states until their endpoints exist. Delete the file to go back to demo data.
+**A production build shows demo data until you change two settings.** At the host, set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL` to the API's address, then build again: both are fixed at build time.
 
 With the live API, the session is an `HttpOnly` cookie, so no token is kept in the browser's storage. The web app and the API must share a site, such as `app.example.com` and `api.example.com`, or the browser will not send the cookie.
 

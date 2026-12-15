@@ -17,10 +17,15 @@ export function isDatabaseUnavailable(error: unknown): boolean {
   return (code !== undefined && UNAVAILABLE.test(code)) || UNAVAILABLE_MESSAGE.test(message);
 }
 
-export function isUniqueViolation(error: unknown, constraint: string): boolean {
+const violates = (error: unknown, code: string, constraint: string) => {
   const cause = rootCause(error);
-  return cause.code === '23505' && cause.constraint === constraint;
-}
+  return cause.code === code && cause.constraint === constraint;
+};
+
+export const isUniqueViolation = (error: unknown, constraint: string) => violates(error, '23505', constraint);
+
+/** An exclusion constraint, such as the one against overlapping bookings. */
+export const isExclusionViolation = (error: unknown, constraint: string) => violates(error, '23P01', constraint);
 
 /** What may be logged about an error: never query parameters, which hold emails and hashes. */
 export function loggableError(error: unknown) {

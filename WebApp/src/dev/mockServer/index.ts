@@ -234,10 +234,11 @@ route('POST', '/api/auth/reset-password', ({ body }) => {
 
 /** The demo owners are already confirmed and it sends no email, so no confirmation link is ever valid here. */
 route('POST', '/api/auth/verify-email', () => {
-  throw new ApiError(410, 'This link is not valid. Log in to get a new one.', 'VERIFY_INVALID');
+  throw new ApiError(410, 'This link is not valid. Ask for a new one.', 'VERIFY_INVALID');
 }, true);
 
-route('POST', '/api/leads', ({ body }) => {
+/** "Get started", "Book a demo" and "Get a quote" share a form. The demo checks it and keeps nothing. */
+const contactForm: Handler = ({ body }) => {
   const errors: Record<string, string> = {};
   if (String(body.name ?? '').trim().length < 2) errors.name = 'Enter your name.';
   if (String(body.facilityName ?? '').trim().length < 2) errors.facilityName = 'Enter your facility name.';
@@ -245,7 +246,9 @@ route('POST', '/api/leads', ({ body }) => {
   if (!EMAIL.test(String(body.email ?? '').trim())) errors.email = 'Enter a valid email address.';
   if (Object.keys(errors).length) throw invalid(errors);
   return { id: newId('lead') };
-}, true);
+};
+route('POST', '/api/leads', contactForm, true);
+route('POST', '/api/auth/register', contactForm, true);
 
 route('POST', '/api/auth/sign-out', ({ req }) => {
   if (req.token) db.sessions.delete(req.token);

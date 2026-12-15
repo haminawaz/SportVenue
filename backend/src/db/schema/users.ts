@@ -1,38 +1,43 @@
 import { sql } from 'drizzle-orm';
-import { check, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 
+import { createdAt, id, moment, updatedAt } from './columns.ts';
 import { facilities } from './facilities.ts';
 
 export const userRole = pgEnum('user_role', ['OWNER']);
-export const userStatus = pgEnum('user_status', ['ACTIVE', 'DISABLED']);
+/** PENDING: signed up and waiting for approval. They have no password yet. */
+export const userStatus = pgEnum('user_status', ['PENDING', 'ACTIVE', 'DISABLED']);
 
 export const users = pgTable(
   'users',
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: id(),
     /** Unique: one owner account runs each facility. */
     facilityId: uuid('facility_id')
       .notNull()
       .unique()
       .references(() => facilities.id, { onDelete: 'restrict' }),
     email: text().notNull().unique(),
-    /** Argon2id, in PHC string format. Never leaves the auth module. */
-    passwordHash: text('password_hash').notNull(),
+    /** A new address the owner asked for. It replaces `email` once they open the link sent to it. */
+    pendingEmail: text('pending_email'),
+    /** Argon2id, in PHC string format. Null until the owner sets one from an emailed link. Never leaves the auth module. */
+    passwordHash: text('password_hash'),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
     phone: text(),
     role: userRole().notNull().default('OWNER'),
-    status: userStatus().notNull().default('ACTIVE'),
+    /** Has no default, so no account becomes active by accident. */
+    status: userStatus().notNull(),
     /** Null until the owner proves they can read this inbox. */
-    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    emailVerifiedAt: moment('email_verified_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
-  // With this, the unique constraint also stops "Jo@x.com" and "jo@x.com" from being two accounts.
-  (t) => [check('users_email_lowercase', sql`${t.email} = lower(${t.email})`)],
+  // With these, the unique constraint also stops "Jo@x.com" and "jo@x.com" from being two accounts.
+  (t) => [
+    check('users_email_lowercase', sql`${t.email} = lower(${t.email})`),
+    check('users_pending_email_lowercase', sql`${t.pendingEmail} = lower(${t.pendingEmail})`),
+  ],
 );
 
 export type UserRole = (typeof userRole.enumValues)[number];

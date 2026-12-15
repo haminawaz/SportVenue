@@ -12,6 +12,7 @@ import { testEnv } from './env.ts';
 export const ORIGIN = 'http://localhost:3000';
 export const COOKIE = 'sportvenue_session';
 export const PASSWORD = 'courts4ever';
+export const OPERATOR = 'team@sportvenue.example';
 
 type Mail = Message & { to: string };
 
@@ -27,6 +28,12 @@ type RequestOptions = {
   ip?: string;
 };
 
+type Layer = { route?: { path: string; stack: { method: string }[] }; handle: { stack?: Layer[] } };
+
+/** Every route the app has, for example "PATCH /api/courts/:id". */
+const listRoutes = (layers: Layer[]): string[] =>
+  layers.flatMap((l) => (l.route ? l.route.stack.map((s) => `${s.method.toUpperCase()} ${l.route!.path}`) : listRoutes(l.handle.stack ?? [])));
+
 /** "name=value; Max-Age=60; HttpOnly" as an object: { name, value, 'max-age': '60', httponly: '' }. */
 function parseCookie(header: string): Record<string, string> {
   const [[name = '', value = ''] = [], ...attributes] = header.split('; ').map((part) => part.split('='));
@@ -40,11 +47,11 @@ function parseCookie(header: string): Record<string, string> {
  */
 export async function startApp(env: Record<string, string> = {}) {
   const urls = testEnv();
-  const config = readConfig({ NODE_ENV: 'test', DATABASE_URL: urls.app, WEB_ORIGIN: ORIGIN, ALLOW_REGISTRATION: 'true', TRUST_PROXY: 'loopback', ...env });
+  const config = readConfig({ NODE_ENV: 'test', DATABASE_URL: urls.app, WEB_ORIGIN: ORIGIN, TRUST_PROXY: 'loopback', OPERATOR_EMAIL: OPERATOR, ...env });
   const db = createDatabase(config.database);
   const mails: Mail[] = [];
   const logs: string[] = [];
-  const { app, settle } = await buildApp({
+  const { app, auth, jobs, settle } = await buildApp({
     config,
     db,
     mailer: { send: (to, message) => Promise.resolve(void mails.push({ to, ...message })) },
@@ -91,6 +98,9 @@ export async function startApp(env: Record<string, string> = {}) {
 
   return {
     db,
+    auth,
+    jobs,
+    routes: listRoutes((app.router as unknown as { stack: Layer[] }).stack),
     owner,
     mails,
     logs,
@@ -113,7 +123,7 @@ export async function startApp(env: Record<string, string> = {}) {
     settle: () => new Promise((resolve) => setTimeout(resolve, 150)),
 
     async empty() {
-      await owner.query('truncate facilities, users, sessions, user_tokens, rate_limits');
+      await owner.query('truncate facilities, users, leads, rate_limits cascade');
       mails.length = 0;
       logs.length = 0;
     },
@@ -128,23 +138,31 @@ export async function startApp(env: Record<string, string> = {}) {
 
 export type Harness = Awaited<ReturnType<typeof startApp>>;
 
+/** What the "Get started" form sends. */
 export const newOwner = (email: string) => ({
-  email,
-  password: PASSWORD,
-  firstName: 'Maria',
-  lastName: 'Lopez',
-  phone: '+1 (512) 555-0142',
+  name: 'Maria Lopez',
   facilityName: 'Riverside Padel',
+  city: 'Austin',
+  phone: '+1 (512) 555-0142',
+  email,
+  courts: '3-5',
   timezone: 'America/Chicago',
   currency: 'USD',
 });
 
-/** Registers an owner and confirms their email, through the API. */
+/** Everything from signing up to a password, the way it happens for real: sign up, confirm, be approved, set a password. */
 export async function createVerifiedOwner(t: Harness, email: string) {
-  const registered = await t.post('/api/auth/register', newOwner(email));
-  if (registered.status !== 202) throw new Error(`Register answered ${registered.status}: ${registered.body}`);
-  const verified = await t.post('/api/auth/verify-email', { token: await t.linkTo(email) });
-  if (verified.status !== 204) throw new Error(`Verify answered ${verified.status}: ${verified.body}`);
+  const expectStatus = (response: { status: number; body: string }, status: number) => {
+    if (response.status !== status) throw new Error(`Expected ${status}, got ${response.status}: ${response.body}`);
+  };
+  expectStatus(await t.post('/api/auth/register', newOwner(email)), 202);
+  expectStatus(await t.post('/api/auth/verify-email', { token: await t.linkTo(email) }), 200);
+  await t.auth.activate(email);
+  expectStatus(await t.post('/api/auth/reset-password', { token: await t.linkTo(email), password: PASSWORD }), 204);
+  await t.mailTo(email);
+  await t.mailTo(OPERATOR);
+  // Setting up must not use up what the test itself is about.
+  await t.owner.query('truncate rate_limits');
 }
 
 /** Signs in and returns the session cookie's value. */
@@ -154,3 +172,31 @@ export async function signIn(t: Harness, email: string, password = PASSWORD) {
   if (!cookie?.value) throw new Error(`Sign-in answered ${response.status}: ${response.body}`);
   return cookie.value;
 }
+
+type Json = Record<string, unknown>;
+
+/** A signed-in owner's requests. Each checks the status and returns the answer. */
+export async function asOwner(t: Harness, email: string) {
+  await createVerifiedOwner(t, email);
+  const cookie = await signIn(t, email);
+  async function call<T>(method: string, url: string, payload: object | undefined, status: number) {
+    const response = await t.send({ method, url, payload, cookie, headers: { origin: ORIGIN } });
+    if (response.status !== status) throw new Error(`${method} ${url}: expected ${status}, got ${response.status} ${response.body}`);
+    return (response.body ? response.json() : undefined) as T;
+  }
+  return {
+    cookie,
+    get: <T = Json>(url: string, status = 200) => call<T>('GET', url, undefined, status),
+    post: <T = Json>(url: string, payload?: object, status = 201) => call<T>('POST', url, payload, status),
+    patch: <T = Json>(url: string, payload: object, status = 200) => call<T>('PATCH', url, payload, status),
+    put: <T = Json>(url: string, payload: object, status = 200) => call<T>('PUT', url, payload, status),
+    delete: <T = Json>(url: string, status = 204) => call<T>('DELETE', url, undefined, status),
+    /** Any status, for looking at refusals. */
+    try: (method: string, url: string, payload?: object) => t.send({ method, url, payload, cookie, headers: { origin: ORIGIN } }),
+  };
+}
+
+export type OwnerApi = Awaited<ReturnType<typeof asOwner>>;
+
+export const COURT = { name: 'Court 1', sport: 'Padel', indoor: true, hourlyRate: 48, slotMinutes: 60 };
+export const CUSTOMER = { name: 'James Carter', phone: '+1 (512) 555-0110', email: 'james@player.example' };

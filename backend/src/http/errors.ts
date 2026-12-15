@@ -26,6 +26,11 @@ export class AppError extends Error {
 
 export const invalid = (fieldErrors: Record<string, string>) => new AppError(422, 'VALIDATION', Object.values(fieldErrors)[0] ?? 'The request was not valid.', { fieldErrors });
 
+export const notFound = (what: string) => new AppError(404, 'NOT_FOUND', `${what} not found.`);
+
+/** Refused because of how things stand, not because of a wrong field. The web app shows the message. */
+export const conflict = (message: string, code = 'CONFLICT') => new AppError(409, code, message);
+
 export const unauthenticated = () => new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
 
 export const unsupportedMediaType = () => new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send the request as JSON.');

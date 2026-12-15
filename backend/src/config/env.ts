@@ -48,7 +48,6 @@ const serverSchema = z
     WEB_ORIGIN: origin,
     TRUST_PROXY: trustProxy.optional(),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
-    ALLOW_REGISTRATION: z.enum(['true', 'false']).default('false'),
     SMTP_URL: z
       .string()
       .regex(/^smtps?:\/\//, 'must start with smtp:// or smtps://')
@@ -56,6 +55,7 @@ const serverSchema = z
       .refine((v) => !v.includes('?'), 'must not have options after a "?"')
       .optional(),
     MAIL_FROM: z.string().optional(),
+    OPERATOR_EMAIL: z.email('must be an email address').optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
@@ -93,8 +93,12 @@ export function readConfig(source: Env = process.env) {
     webOrigin: env.WEB_ORIGIN,
     trustProxy: env.TRUST_PROXY ?? false,
     sessionTtlMs: env.SESSION_TTL_DAYS * 24 * 60 * 60_000,
-    allowRegistration: env.ALLOW_REGISTRATION === 'true',
-    mail: { smtpUrl: env.SMTP_URL, from: env.MAIL_FROM ?? 'SportVenue <no-reply@localhost>' },
+    mail: {
+      smtpUrl: env.SMTP_URL,
+      from: env.MAIL_FROM ?? 'SportVenue <no-reply@localhost>',
+      /** The inbox of whoever runs SportVenue: told about sign-ups, demo and quote requests. */
+      operator: env.OPERATOR_EMAIL,
+    },
   };
 }
 

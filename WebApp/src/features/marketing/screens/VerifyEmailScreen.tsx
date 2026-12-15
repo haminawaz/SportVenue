@@ -17,9 +17,9 @@ import { AuthLayout } from '../components/AuthLayout';
 
 /** The link is unusable: the server's 410 codes, or no token in the URL at all. */
 const LINK_PROBLEMS: Record<string, { title: string; message: string }> = {
-  VERIFY_EXPIRED: { title: 'This link has expired', message: 'Confirmation links work for 24 hours. Log in with your email and password and we will send you a new one.' },
-  VERIFY_USED: { title: 'Your email is already confirmed', message: 'This link was used before, so there is nothing left to do. You can log in.' },
-  VERIFY_INVALID: { title: 'This link is not valid', message: 'It may be incomplete or replaced by a newer one. Log in with your email and password and we will send you a new link if you need it.' },
+  VERIFY_EXPIRED: { title: 'This link has expired', message: 'Confirmation links work for 24 hours. If you are signing up, send the "Get started" form again with the same email and we will send you a new one. If you changed your email, save it again in your profile.' },
+  VERIFY_USED: { title: 'Your email is already confirmed', message: 'This link was used before, so there is nothing left to do here. Once your account is active you can log in.' },
+  VERIFY_INVALID: { title: 'This link is not valid', message: 'It may be incomplete, or replaced by a newer one. Use the link in the latest email we sent you.' },
 };
 
 /**
@@ -63,6 +63,7 @@ export function VerifyEmailScreen() {
   }
 
   if (verify.isSuccess) {
+    const active = verify.data.status === 'ACTIVE';
     return (
       <AuthLayout eyebrow="Your account" title="Email confirmed" cheer>
         <div role="status" className="surface-card flex flex-col gap-4 p-6">
@@ -70,22 +71,22 @@ export function VerifyEmailScreen() {
             <CheckCircle size={24} weight="fill" aria-hidden />
           </span>
           <AppText variant="body-md" tone="muted">
-            Your account is ready. Log in to open your dashboard.
+            {active ? 'You can use this address to log in from now on.' : 'Thank you. We are reviewing your details, and we will email you a link to choose a password as soon as your account is active.'}
           </AppText>
-          {logIn}
+          {active ? logIn : <Button label="Back to home" size="lg" block href={routes.welcome} onPress={notePush} />}
         </div>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout eyebrow="Your account" title="Confirm your email" lead="One last step to finish setting up your SportVenue account.">
+    <AuthLayout eyebrow="Your account" title="Confirm your email" lead="Let us know that we can reach you at this address.">
       <div className="surface-card flex flex-col gap-4 p-6">
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
           <EnvelopeSimple size={24} weight="fill" aria-hidden />
         </span>
         <AppText variant="body-md" tone="muted">
-          Press the button to confirm that this email address is yours. After that you can log in.
+          Press the button to confirm that this email address is yours.
         </AppText>
         {formError && <Notice tone="danger" message={formError} />}
         <Button label="Confirm my email" size="lg" block loading={verify.isPending} onPress={() => void confirm()} />

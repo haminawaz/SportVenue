@@ -19,7 +19,7 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { SelectField, SwitchRow, TextField } from '@/ui/Fields';
 import { FormSection } from '@/ui/Page';
-import { QueryView } from '@/ui/States';
+import { Notice, QueryView } from '@/ui/States';
 import { SegmentedControl } from '@/ui/Tabs';
 import { useToast } from '@/ui/Toast';
 
@@ -111,13 +111,13 @@ export function ProfileScreen() {
 
   const submit = async () => {
     setSaving(true);
-    const ok = await form.submit(async (v) => {
-      await save.mutateAsync({ firstName: v.firstName.trim(), lastName: v.lastName.trim(), email: v.email.trim().toLowerCase(), phone: v.phone.trim() || undefined });
+    await form.submit(async (v) => {
+      const saved = await save.mutateAsync({ firstName: v.firstName.trim(), lastName: v.lastName.trim(), email: v.email.trim().toLowerCase(), phone: v.phone.trim() || undefined });
       await refreshSession();
+      // What the server saved becomes the new baseline, so the form is clean again. A new email is not in it until it is confirmed.
+      form.reset({ firstName: saved.user.firstName, lastName: saved.user.lastName, email: saved.user.email, phone: saved.user.phone ?? '' });
     });
     setSaving(false);
-    // Saved values become the new baseline, so the form is clean again.
-    if (ok) form.reset({ firstName: form.values.firstName.trim(), lastName: form.values.lastName.trim(), email: form.values.email.trim().toLowerCase(), phone: form.values.phone.trim() });
   };
 
   return (
@@ -130,6 +130,7 @@ export function ProfileScreen() {
             <TextField label="Email" value={form.values.email} onChangeText={(t) => form.set('email', t)} error={form.errors.email} type="email" autoCapitalize="none" autoComplete="email" />
             <TextField label="Phone" optional value={form.values.phone} onChangeText={(t) => form.set('phone', t)} error={form.errors.phone} type="tel" autoComplete="tel" />
           </div>
+          {session.pendingEmail && <Notice title={`Confirm ${session.pendingEmail}`} message={`We sent a link to that address. Until you open it, you log in with ${u.email}.`} />}
           <div className="flex justify-end">
             <Button label="Save profile" onPress={submit} loading={saving} disabled={!form.dirty} />
           </div>

@@ -3,7 +3,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Buildings, CheckCircle, EnvelopeSimple, MapPin, Phone, User } from '@phosphor-icons/react';
+import { Buildings, CheckCircle, EnvelopeSimple, MapPin, PaperPlaneTilt, Phone, User } from '@phosphor-icons/react';
 
 import { toUserFacingError } from '@/api/errors';
 import { USE_MOCKS } from '@/config/env';
@@ -17,7 +17,7 @@ import { FieldShell, TextField } from '@/ui/Fields';
 import { Notice } from '@/ui/States';
 import { SegmentedControl } from '@/ui/Tabs';
 
-import { useRequestDemo, type DemoRequest, type LeadIntent } from '../api';
+import { useRequestDemo, useResendVerification, type DemoRequest, type LeadIntent } from '../api';
 import { AuthLayout } from '../components/AuthLayout';
 
 type Values = Omit<DemoRequest, 'note' | 'intent'> & { note: string };
@@ -56,7 +56,7 @@ const COURTS = ['1-2', '3-5', '6-10', '11+'];
 const DEMO_NOTICE = 'This form is not connected to SportVenue yet, so nothing you enter here is sent to anyone.';
 const DEMO_DONE = 'This is a demo, so your details were not sent and nobody will contact you.';
 
-/** Sign-up intake: the owner tells us about the facility, as a new account, a demo or a quote request (?intent=demo|quote). */
+/** The owner tells us about the facility, to sign up, see a demo or get a quote (?intent=demo|quote). Signing up creates an account that waits for approval. */
 export function RequestDemoScreen() {
   const raw = useSearchParams().get('intent');
   return <RequestDemoForm intent={raw === 'demo' || raw === 'quote' ? raw : 'start'} />;
@@ -107,6 +107,8 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
   };
 
   const home = () => router.back(routes.welcome);
+
+  if (done && intent === 'start' && !USE_MOCKS) return <SignedUp name={done} email={form.values.email.trim()} onHome={home} />;
 
   if (done) {
     return (
@@ -179,7 +181,7 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
 
         <Button type="submit" label={copy.submit} variant="accent" size="lg" block loading={saving} />
         <AppText as="p" variant="small" tone="muted" className="-mt-2 text-center">
-          We use these details only to reply to your request. See our{' '}
+          {intent === 'start' ? 'We use these details to set up your account.' : 'We use these details only to reply to your request.'} See our{' '}
           <Link href={routes.privacy} onClick={notePush} className="font-semibold text-accent underline underline-offset-2">
             Privacy Policy
           </Link>
@@ -192,6 +194,31 @@ export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
           Already on SportVenue?
         </AppText>
         <Button label="Log in" variant="tertiary" size="sm" onPress={() => router.push(routes.signIn)} className="self-center" />
+      </div>
+    </AuthLayout>
+  );
+}
+
+/** After signing up: what happens next, and the confirmation email again if it does not arrive. */
+function SignedUp({ name, email, onHome }: { name: string; email: string; onHome: () => void }) {
+  const resend = useResendVerification();
+  return (
+    <AuthLayout eyebrow={COPY.start.eyebrow} title="Check your email" lead={`Thanks, ${name}. Open the link we sent to ${email} to confirm your address.`} cheer>
+      <div className="surface-card flex flex-col gap-4 p-6">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
+          <PaperPlaneTilt size={24} weight="fill" aria-hidden />
+        </span>
+        <AppText variant="body-md" tone="muted">
+          First, open the link in the email we just sent you. We then review your details, and once your account is active we email you a link to choose a password and log in.
+        </AppText>
+        {resend.isError && <Notice tone="danger" message={toUserFacingError(resend.error, "Couldn't send the link").message} />}
+        <div role="status" className="empty:-mb-4">
+          {resend.isSuccess && <Notice icon={CheckCircle} message="We sent it again. Check your spam folder too." />}
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button label="Back to home" size="lg" block onPress={onHome} />
+          <Button label="Send again" variant="secondary" size="lg" block loading={resend.isPending} onPress={() => resend.mutate(email)} />
+        </div>
       </div>
     </AuthLayout>
   );

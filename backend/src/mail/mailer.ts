@@ -5,17 +5,17 @@ import { createTransport } from 'nodemailer';
 
 import type { Config } from '../config/env.ts';
 
-export type Message = { subject: string; text: string };
+export type Message = { subject: string; text: string; /** Where an answer goes, if not to us. */ replyTo?: string };
 
 export type Mailer = { send: (to: string, message: Message) => Promise<void> };
 
 export function smtpMailer(url: string, from: string, requireTLS: boolean): Mailer {
   const transport = createTransport({ url, requireTLS, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
   return {
-    async send(to, { subject, text }) {
+    async send(to, { subject, text, replyTo }) {
       try {
         // As an object, so an unusual address can never be read as a list of several.
-        await transport.sendMail({ from, to: { name: '', address: to }, subject, text });
+        await transport.sendMail({ from, to: { name: '', address: to }, subject, text, ...(replyTo && { replyTo: { name: '', address: replyTo } }) });
       } catch (error) {
         // Mail servers quote the recipient in their replies, so pass on only the codes.
         const { code, responseCode } = error as { code?: string; responseCode?: number };

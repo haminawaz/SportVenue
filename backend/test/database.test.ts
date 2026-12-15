@@ -21,7 +21,7 @@ async function insertFacility() {
 }
 
 async function insertUser(email: string, facilityId?: string) {
-  const values = { email, passwordHash: 'x', firstName: 'A', lastName: 'B', facilityId: facilityId ?? (await insertFacility()).id };
+  const values = { email, passwordHash: 'x', firstName: 'A', lastName: 'B', status: 'ACTIVE' as const, facilityId: facilityId ?? (await insertFacility()).id };
   const [user] = await t.db.insert(users).values(values).returning();
   return user!;
 }
@@ -97,7 +97,7 @@ describe('constraints', () => {
 
 test('a registration that fails halfway leaves nothing behind', async () => {
   await t.post('/api/auth/register', newOwner('jo@club.example'));
-  // The facility is inserted first, then the user is refused: the facility must go too.
+  // The facility, its hours and its plan are inserted first, then the user is refused: they must go too.
   await t.post('/api/auth/register', newOwner('jo@club.example'));
   expect(await t.db.$count(users)).toBe(1);
   expect(await t.db.$count(facilities)).toBe(1);

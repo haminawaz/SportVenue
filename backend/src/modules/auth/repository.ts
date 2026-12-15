@@ -2,7 +2,7 @@ import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 
 import { inTransaction, type Database, type Transaction } from '../../db/client.ts';
 import { isUniqueViolation } from '../../db/errors.ts';
-import { facilities, sessions, users, userTokens, type UserTokenPurpose } from '../../db/schema/index.ts';
+import { facilities, facilityHours, sessions, subscriptions, users, userTokens, type UserTokenPurpose } from '../../db/schema/index.ts';
 import type { AuthContext } from '../../http/authenticate.ts';
 import type { RegisterInput } from './schemas.ts';
 
@@ -19,21 +19,32 @@ export async function findUserByEmail(db: Database, email: string) {
   return user ?? null;
 }
 
-/** Creates the facility and its owner together, or neither. Null when the email already has an account. */
-export async function createOwner(db: Database, input: Omit<RegisterInput, 'password'> & { passwordHash: string }) {
+/** What a new facility starts with, until the owner changes it. */
+const DEFAULT_HOURS = { opens: '08:00', closes: '22:00' };
+const TRIAL = { plan: 'Starter', status: 'TRIALING', price: 79, currency: 'USD', courtsLimit: 4 } as const;
+const TRIAL_DAYS = 14;
+
+/** "Maria Lopez Garcia" is Maria, Lopez Garcia. The owner can correct it in their profile. */
+function splitName(name: string) {
+  const [firstName = '', ...rest] = name.split(/\s+/);
+  return { firstName, lastName: rest.join(' ') };
+}
+
+/** Creates the facility, its defaults and its owner together, or none of them. Null when the email already has an account. */
+export async function createOwner(db: Database, input: RegisterInput) {
   try {
     return await inTransaction(db, async (tx) => {
-      const [facility] = await tx.insert(facilities).values({ name: input.facilityName, timezone: input.timezone, currency: input.currency }).returning({ id: facilities.id });
+      const { name, facilityName, city, phone, email, courts, note, timezone, currency } = input;
+      const [facility] = await tx
+        .insert(facilities)
+        .values({ name: facilityName, city, phone, email, timezone, currency, signupCourts: courts, signupNote: note })
+        .returning({ id: facilities.id });
+      const facilityId = facility!.id;
+      await tx.insert(facilityHours).values(Array.from({ length: 7 }, (_, weekday) => ({ facilityId, weekday, ...DEFAULT_HOURS })));
+      await tx.insert(subscriptions).values({ facilityId, ...TRIAL, renewsOn: sql`current_date + ${TRIAL_DAYS}::int` });
       const [user] = await tx
         .insert(users)
-        .values({
-          facilityId: facility!.id,
-          email: input.email,
-          passwordHash: input.passwordHash,
-          firstName: input.firstName,
-          lastName: input.lastName,
-          phone: input.phone,
-        })
+        .values({ facilityId, email, phone, ...splitName(name), status: 'PENDING' })
         .returning({ id: users.id, email: users.email });
       return user!;
     });
@@ -136,12 +147,46 @@ export async function resetPassword(db: Database, tokenHash: string, passwordHas
   });
 }
 
-/** Confirms the email behind a link. Null when the link can no longer be used. */
+/**
+ * Confirms the email behind a link. If the owner asked for a new address, this
+ * is the moment it replaces the old one. Null when the link can no longer be
+ * used, or the new address has meanwhile become someone else's.
+ */
 export async function verifyEmail(db: Database, tokenHash: string) {
-  return inTransaction(db, async (tx) => {
-    const userId = await redeemToken(tx, 'EMAIL_VERIFICATION', tokenHash);
-    if (!userId) return null;
-    await tx.update(users).set({ emailVerifiedAt: verifiedNow }).where(eq(users.id, userId));
-    return { id: userId };
-  });
+  try {
+    return await inTransaction(db, async (tx) => {
+      const userId = await redeemToken(tx, 'EMAIL_VERIFICATION', tokenHash);
+      if (!userId) return null;
+      const [before] = await tx.select({ email: users.email, pendingEmail: users.pendingEmail }).from(users).where(eq(users.id, userId)).for('update');
+      const { email, pendingEmail } = before!;
+      const [after] = await tx
+        .update(users)
+        .set(pendingEmail ? { email: pendingEmail, pendingEmail: null, emailVerifiedAt: now } : { emailVerifiedAt: verifiedNow })
+        .where(eq(users.id, userId))
+        .returning({ status: users.status });
+      return { id: userId, status: after!.status, replacedEmail: pendingEmail ? email : null };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, 'users_email_unique')) return null;
+    throw error;
+  }
+}
+
+/** Lets a signed-up owner in. Null when nobody with this email is waiting. */
+export async function activateOwner(db: Database, email: string) {
+  const [user] = await db
+    .update(users)
+    .set({ status: 'ACTIVE' })
+    .where(and(eq(users.email, email), eq(users.status, 'PENDING')))
+    .returning({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt });
+  return user ?? null;
+}
+
+export async function updateProfile(db: Database, userId: string, values: { firstName: string; lastName: string; phone: string | null; pendingEmail?: string }) {
+  await db.update(users).set(values).where(eq(users.id, userId));
+}
+
+export async function findPendingEmail(db: Database, userId: string) {
+  const [row] = await db.select({ pendingEmail: users.pendingEmail }).from(users).where(eq(users.id, userId));
+  return row?.pendingEmail ?? null;
 }

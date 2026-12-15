@@ -53,6 +53,12 @@ export type RequestOptions = {
   signal?: AbortSignal;
 };
 
+/**
+ * In an update, a field set to undefined means "clear it", but JSON leaves such
+ * fields out and the server would keep the old value. Null says it out loud.
+ */
+const clearedAsNull = (_key: string, value: unknown) => (value === undefined ? null : value);
+
 function buildQueryString(query?: Query) {
   return Object.entries(query ?? {})
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -86,7 +92,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', query, body,
     response = await fetch(`${API_BASE_URL}${path}${qs ? `?${qs}` : ''}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body, method === 'PATCH' ? clearedAsNull : undefined),
       // The session is an HttpOnly cookie on the API's host; browsers leave it out of cross-origin requests without this.
       credentials: 'include',
       signal,

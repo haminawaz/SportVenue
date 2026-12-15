@@ -40,6 +40,7 @@ function toSession(me: MeResponse): Session {
       role: me.user.role,
     },
     facility: { id: me.facility.id, name: me.facility.name, timezone: me.facility.timezone, currency: me.facility.currency },
+    pendingEmail: me.pendingEmail,
   };
 }
 

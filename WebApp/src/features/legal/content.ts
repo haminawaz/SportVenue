@@ -117,7 +117,7 @@ const privacy: LegalDocument = {
       heading: 'What we collect',
       blocks: [
         '**When you contact us** through “Get started”, “Book a demo” or “Get a quote”: your name, phone number, email address, facility name, city, number of courts, and anything you write in “Anything else?”.',
-        '**When you have an owner account:** your first and last name, email address, phone number (optional), the password you sign in with, and your settings, such as notification choices and light or dark theme.',
+        '**When you have an owner account:** your first and last name, email address, phone number (optional), the password you sign in with, your settings, such as notification choices and light or dark theme, and the questions you ask the help assistant.',
         '**Facility details you enter:** facility name, description, sports, address, city, phone, email, website, opening hours, courts, prices, discounts, time zone and currency.',
         '**Records you keep about your customers:** name, phone number, email address (optional), regular booking slot, notes you write, bookings (court, time, price, discount, status and any cancellation reason) and payments (amount, method, date and note).',
         '**Subscription and billing:** your plan, price, renewal date and invoices. For the card on file, the app shows only the card brand, the last four digits and the expiry date.',

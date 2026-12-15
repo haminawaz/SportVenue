@@ -2,7 +2,10 @@
 
 The API for the SportVenue web app: Node.js, Express 5, TypeScript, PostgreSQL and Drizzle ORM.
 
-Phase 1 has the database foundation and authentication. Other features are not built yet. [docs/architecture.md](docs/architecture.md) explains the design, the database schema and the security decisions.
+It covers everything the web app does: accounts, facility, courts, customers, bookings, payments, pricing, analytics, opportunities, notifications, billing and the help assistant.
+
+- [docs/architecture.md](docs/architecture.md): the design, the database schema, the business rules and the security decisions.
+- [docs/web-app-map.md](docs/web-app-map.md): which screen calls which endpoint and uses which tables.
 
 ## Set up for local development
 
@@ -33,17 +36,22 @@ You need Node.js 22.12 or newer and PostgreSQL. It was tested with PostgreSQL 17
 
    `http://localhost:4000/health` answers `{"status":"ok"}` when the server and the database work.
 
-5. Point the web app at it: see "Use the live API" in [WebApp/README.md](../WebApp/README.md).
+5. Start the web app: `npm install` and `npm run dev` in `WebApp`. In development it already points at `http://localhost:4000`.
 
 ### Create the first account
 
-There is no sign-up page, so create an account through the API. `.env.example` allows this in development. On Windows, run this in Git Bash.
+1. Open `http://localhost:3000/request-demo` and fill in the "Get started" form. This creates the owner, who is not active yet.
+2. Approve the owner:
 
-```bash
-curl -X POST http://localhost:4000/api/auth/register -H "Content-Type: application/json" -d '{"email":"you@example.com","password":"choose-1-password","firstName":"Your","lastName":"Name","facilityName":"Your Club","timezone":"America/New_York","currency":"USD"}'
-```
+   ```bash
+   npm run owner:activate -- you@example.com
+   ```
 
-Without a mail server, emails are written to `.outbox/` as text files. Open the link in the newest one to confirm the address, then log in.
+3. Open the link in the email "Your SportVenue account is active", choose a password and log in.
+
+Without a mail server, emails are written to `.outbox/` as text files, so open the newest one there.
+
+Every owner is approved this way until an admin screen exists. Their request is saved in `facilities` (`signup_courts`, `signup_note`) and `users` (`status = 'PENDING'`), and emailed to `OPERATOR_EMAIL` if that is set.
 
 ## Commands
 
@@ -58,6 +66,8 @@ Without a mail server, emails are written to `.outbox/` as text files. Open the 
 | `npm run db:check` | Checks that the migration files are consistent |
 | `npm run db:migrate` | Applies new migrations |
 | `npm run db:migrate:deploy` | The same, from the compiled code, for production |
+| `npm run owner:activate -- EMAIL` | Approves an owner who signed up, and emails them a link to choose a password |
+| `npm run owner:activate:deploy -- EMAIL` | The same, from the compiled code, for production |
 
 ### Change the schema
 
@@ -68,6 +78,14 @@ Without a mail server, emails are written to `.outbox/` as text files. Open the 
 5. Commit the schema and the whole `drizzle/` folder together.
 
 Never edit a migration that has been applied anywhere. Write a new one.
+
+`0002_booking_overlap_and_defaults.sql` was written by hand, because Drizzle cannot generate an exclusion constraint. For a change like that, run `npm run db:generate -- --custom --name what_changed` and write the SQL yourself.
+
+### If a migration goes wrong
+
+All migrations that are waiting run in one transaction. If one fails, nothing changes, so fix it and run the command again.
+
+There are no "down" migrations. To go back after a migration has succeeded, either write a new migration that undoes it, or restore the backup you made before the release. A restore loses everything saved since then.
 
 ## Tests
 
@@ -104,26 +122,71 @@ Wrong or missing values stop the server at startup, with a message that names th
 | `WEB_ORIGIN` | required | The web app's address, without a path. The only site allowed to call the API, and where emailed links point |
 | `TRUST_PROXY` | none; required in production | The reverse proxies in front: their addresses or ranges, or how many there are. `0` means there is none. See [Deploy](#deploy) |
 | `SESSION_TTL_DAYS` | `7` | How long a sign-in lasts, 1 to 30. The web app's Cookie Policy and Privacy Policy say 7 days, so change them together |
-| `ALLOW_REGISTRATION` | `false` | `true` lets anyone create an account through the API. Keep it `false` in production: [architecture.md](docs/architecture.md#registration) says why |
 | `SMTP_URL` | required in production | Mail server, as `smtps://USER:PASSWORD@HOST:465` or `smtp://USER:PASSWORD@HOST:587`. Production always uses TLS, so options after a `?` are refused. Write special characters in the password in URL form, such as `%40` for `@` |
 | `MAIL_FROM` | required in production | Sender, as `SportVenue <address@your-domain>` |
+| `OPERATOR_EMAIL` | none | The inbox of whoever runs SportVenue. Told about sign-ups, demo and quote requests. If it is empty in production, the server starts with a warning |
 
 ## API
 
-Requests and responses are JSON. Requests that change something must come from `WEB_ORIGIN`.
+Requests and responses are JSON. Requests that change something must come from `WEB_ORIGIN`. [docs/web-app-map.md](docs/web-app-map.md) shows where each endpoint is used.
+
+### Open to visitors
 
 | Endpoint | Body | Success | Errors of its own |
 | --- | --- | --- | --- |
+| `POST /api/auth/register` | `name`, `facilityName`, `city`, `phone`, `email`, `courts`, `note` (optional), `timezone`, `currency` | `202 {}`, whether or not the email is taken | none |
+| `POST /api/leads` | the same without `timezone` and `currency`, plus `intent`: `demo` or `quote` | `201` with `id` | none |
+| `POST /api/auth/verify-email` | `token` | `200` with `status`: `PENDING` or `ACTIVE` | `410` `VERIFY_INVALID`, `VERIFY_EXPIRED` or `VERIFY_USED` |
+| `POST /api/auth/resend-verification` | `email` | `200 {}`, whether or not the account exists | none |
 | `POST /api/auth/sign-in` | `email`, `password` | `204`, sets the session cookie | `401` `BAD_CREDENTIALS`, `EMAIL_NOT_VERIFIED` (also sends a new link) or `ACCOUNT_DISABLED` |
 | `POST /api/auth/sign-out` | none | `204`, clears the cookie | none |
-| `GET /api/me` | none | `200` with `user` and `facility` | `401` `UNAUTHENTICATED` |
 | `POST /api/auth/forgot-password` | `email` | `200 {}`, whether or not the account exists | none |
 | `GET /api/auth/reset-password/:token` | none | `200` with the masked `email` | `410` `RESET_INVALID`, `RESET_EXPIRED` or `RESET_USED` |
 | `POST /api/auth/reset-password` | `token`, `password` | `204`, signs out every device | the same `410`s |
-| `POST /api/auth/register` | `email`, `password`, `firstName`, `lastName`, `phone` (optional), `facilityName`, `timezone`, `currency` | `202 {}`, whether or not the email is taken | `403` `REGISTRATION_CLOSED` |
-| `POST /api/auth/verify-email` | `token` | `204` | `410` `VERIFY_INVALID`, `VERIFY_EXPIRED` or `VERIFY_USED` |
-| `POST /api/auth/resend-verification` | `email` | `200 {}`, whether or not the account exists | none |
 | `GET /health` | none | `200 {"status":"ok"}` | `503` when the database is down |
+
+### Only with a session
+
+Every one of these works on the signed-in owner's own facility. An id that belongs to another facility answers `404`, the same as one that does not exist.
+
+| Endpoint | What it does | Errors of its own |
+| --- | --- | --- |
+| `GET`, `PATCH /api/me` | The owner and their facility. A new email takes over once it is confirmed, and is `pendingEmail` until then | |
+| `GET`, `PUT /api/me/notification-preferences` | The switches in Settings | |
+| `GET`, `PATCH /api/facility` | Profile and booking settings | |
+| `PUT /api/facility/hours` | Opening hours, all seven days at once | |
+| `GET /api/courts?status=` | Courts with today's use, upcoming bookings and 30-day revenue | |
+| `POST /api/courts` | Adds a court | `409` `PLAN_LIMIT` |
+| `GET`, `PATCH`, `DELETE /api/courts/:id` | One court | `409` `HAS_BOOKINGS` on delete |
+| `GET /api/courts/:id/availability?date=` | The day in slots: free, booked, past or closed | |
+| `GET /api/customers?q=&filter=&sort=` | Customers, in pages | |
+| `POST /api/customers` | Adds a customer, with a first `note` if given | |
+| `GET`, `PATCH`, `DELETE /api/customers/:id` | One customer. `PATCH {"status"}` alone activates or deactivates | `409` `HAS_BOOKINGS` on delete |
+| `POST /api/customers/:id/notes`, `DELETE /api/customers/:id/notes/:noteId` | Notes | |
+| `GET /api/bookings?from=&to=&courtId=&customerId=&status=&q=&order=` | Bookings, in pages | |
+| `POST /api/bookings/quote` | The price of a slot, with or without a discount. Saves nothing | |
+| `POST /api/bookings` | Books a slot. The server works out the price | `409` `SLOT_TAKEN`, `COURT_UNAVAILABLE` |
+| `GET`, `PATCH /api/bookings/:id` | One booking with its history and payments. `PATCH` changes the customer or the notes | `409` |
+| `POST /api/bookings/:id/reschedule` | Moves it and prices it again | `409` `SLOT_TAKEN`, `COURT_UNAVAILABLE` |
+| `POST /api/bookings/:id/cancel` | Frees the slot. `refund` only records that the money was given back | `409` |
+| `POST /api/bookings/:id/status` | `COMPLETED`, `NO_SHOW` or `CONFIRMED` | `409` |
+| `POST /api/bookings/:id/payment-reminders` | Emails the customer what they owe | `409` `ALREADY_PAID`, `NO_EMAIL`; `503` `MAIL_UNAVAILABLE` |
+| `GET`, `POST /api/payments`, `GET /api/payments/:id` | Payments received. `POST` records one, up to the balance | `409` on a cancelled booking |
+| `GET /api/payments/outstanding?sort=&customerId=` | Bookings not paid in full | |
+| `GET`, `POST /api/pricing/rules`, `GET`, `PATCH`, `DELETE /api/pricing/rules/:id` | Special rates | `409` when two overlap |
+| `GET`, `POST /api/pricing/discounts`, `GET`, `PATCH`, `DELETE /api/pricing/discounts/:id` | Discounts | `409` on delete when it has been used |
+| `GET /api/pricing/history` | Every price change, in pages | |
+| `GET /api/analytics?startDate=&endDate=` | The dashboard report, compared with an earlier period | |
+| `GET /api/opportunities?status=`, `GET /api/opportunities/:id` | Suggestions from the daily check | |
+| `POST /api/opportunities/:id/start`, `/resolve`, `/dismiss`, `/reopen` | Moves one along, with an optional `note` | `409` |
+| `GET /api/notifications?filter=&type=`, `GET /api/notifications/:id`, `GET /api/notifications/unread-count` | The notification list | |
+| `POST /api/notifications/:id/read`, `/unread`, `POST /api/notifications/read-all` | Marks them | |
+| `GET /api/billing/subscription` | The plan, courts used and invoices. Read only | |
+| `GET`, `POST /api/help/chats`, `GET`, `DELETE /api/help/chats/:id`, `POST /api/help/chats/:id/messages` | The help assistant's history, at most 10 chats for each owner | `409` `HELP_CHAT_LIMIT` |
+
+Lists in pages answer `{ items, nextCursor, total }`. Pass `nextCursor` back as `cursor` for the next page. `limit` is at most 100.
+
+### Errors
 
 Errors look like this. `fieldErrors` comes only with a `422`.
 
@@ -131,9 +194,20 @@ Errors look like this. `fieldErrors` comes only with a `422`.
 { "code": "VALIDATION", "message": "Enter a valid email address.", "fieldErrors": { "email": "Enter a valid email address." } }
 ```
 
-Any endpoint can also answer `400` (unreadable request), `403` `ORIGIN_NOT_ALLOWED`, `413` (over 16 KB), `415` (not JSON), `429` `RATE_LIMITED` (with `Retry-After`), `500` or `503`. Without a session, every other address answers `401`.
+Any endpoint can also answer `400` (unreadable request), `403` `ORIGIN_NOT_ALLOWED`, `404`, `413` (over 16 KB), `415` (not JSON), `422`, `429` `RATE_LIMITED` (with `Retry-After`), `500` or `503`. Without a session, every address that is not in the first table answers `401`.
 
 Passwords need 8 to 128 characters, with at least one letter and one number.
+
+## Scheduled jobs
+
+The server runs them itself, once a minute. There is nothing to install, and several servers can run at once: the database makes sure each thing happens once.
+
+| Job | When | What it does |
+| --- | --- | --- |
+| Booking reminders | Every minute | Tells the owner about games that start within the time they chose |
+| Morning run | Once a day for each facility, from 6 AM on its own clock | Looks for opportunities, points out unpaid balances and sends the daily summary |
+
+[architecture.md](docs/architecture.md#scheduled-jobs) has the rules.
 
 ## Deploy
 
@@ -144,6 +218,6 @@ Passwords need 8 to 128 characters, with at least one letter and one number.
 5. **Set up email with a real provider.** You need an SMTP account, and a sending domain with the SPF, DKIM and DMARC records the provider asks for. Then request a password reset and check that it arrives.
 6. **Run `scripts/setup-database.sql` once** on the production database server. Managed services may need small changes, because their administrator is not a full superuser. This has not been tested on one.
 7. **On each release:** run `npm ci`, `npm run build` and `npm run db:migrate:deploy`, then restart the server. Only the migration step needs `MIGRATION_DATABASE_URL`. After that, `npm ci --omit=dev` leaves out the development packages.
-8. **Run it as a long-lived process.** It sends emails after answering, so a platform that stops the process between requests would lose them. On `SIGTERM` it finishes open requests and emails first.
+8. **Run it as a long-lived process.** It sends emails after answering and runs the scheduled jobs, so a platform that stops the process between requests would lose both. On `SIGTERM` it finishes open requests and emails first.
 9. **Back up the database**, and practise restoring it. Nothing here does that for you.
-10. **Turn off mock data in the web app.** Set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL`, then rebuild it.
+10. **Turn off mock data in the web app.** `WebApp/.env.production` switches it on, so that demo deployments work without a server. For the real site, set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL` at the host, then rebuild.

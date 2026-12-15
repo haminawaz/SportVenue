@@ -4,8 +4,8 @@ const base = { DATABASE_URL: 'postgres://app:pw@db.example/sportvenue', WEB_ORIG
 const production = { ...base, SMTP_URL: 'smtps://user:pw@mail.example', MAIL_FROM: 'SportVenue <hello@sportvenue.example>', TRUST_PROXY: '10.0.0.0/8' };
 
 describe('readConfig', () => {
-  test('an unset NODE_ENV is production, with verified TLS and registration closed', () => {
-    expect(readConfig(production)).toMatchObject({ production: true, database: { ssl: true }, allowRegistration: false, trustProxy: '10.0.0.0/8' });
+  test('an unset NODE_ENV is production, with verified TLS', () => {
+    expect(readConfig(production)).toMatchObject({ production: true, database: { ssl: true }, trustProxy: '10.0.0.0/8' });
   });
 
   test('production needs a mail server, an https web address and to know its proxies', () => {

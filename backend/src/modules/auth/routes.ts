@@ -1,10 +1,11 @@
 import { Router } from 'express';
 
 import { authOf } from '../../http/authenticate.ts';
+import { ownerOf } from '../../http/owner.ts';
 import { clientIp } from '../../http/security.ts';
 import type { SessionCookie } from '../../http/sessionCookie.ts';
 import { parse } from '../../http/validation.ts';
-import { emailBody, registerBody, resetPasswordBody, signInBody, tokenInput } from './schemas.ts';
+import { emailBody, profileBody, registerBody, resetPasswordBody, signInBody, tokenInput } from './schemas.ts';
 import type { AuthService } from './service.ts';
 
 /** The HTTP side of authentication: read the request, call the service, set the cookie, answer. */
@@ -34,8 +35,7 @@ export function publicAuthRoutes({ auth, cookie }: { auth: AuthService; cookie: 
   });
 
   router.post('/api/auth/verify-email', async (req, res) => {
-    await auth.verifyEmail(parse(tokenInput, req.body).token, clientIp(req));
-    res.status(204).end();
+    res.json(await auth.verifyEmail(parse(tokenInput, req.body).token, clientIp(req)));
   });
 
   router.post('/api/auth/resend-verification', async (req, res) => {
@@ -61,12 +61,22 @@ export function publicAuthRoutes({ auth, cookie }: { auth: AuthService; cookie: 
 }
 
 /** For signed-in owners. */
-export function accountRoutes() {
+export function accountRoutes({ auth }: { auth: AuthService }) {
   const router = Router();
 
-  router.get('/api/me', (req, res) => {
+  router.get('/api/me', async (req, res) => {
     const { user, facility } = authOf(req);
-    res.json({ user: { ...user, phone: user.phone ?? undefined }, facility });
+    const pendingEmail = await auth.pendingEmail(ownerOf(req));
+    res.json({ user: { ...user, phone: user.phone ?? undefined }, facility, pendingEmail: pendingEmail ?? undefined });
+  });
+
+  router.patch('/api/me', async (req, res) => {
+    const { user, facility } = authOf(req);
+    const owner = ownerOf(req);
+    const { firstName, lastName, phone, email } = parse(profileBody, req.body);
+    await auth.updateProfile(owner, user.email, { firstName, lastName, phone, email }, clientIp(req));
+    const pendingEmail = await auth.pendingEmail(owner);
+    res.json({ user: { ...user, firstName, lastName, phone: phone ?? undefined }, facility, pendingEmail: pendingEmail ?? undefined });
   });
 
   return router;

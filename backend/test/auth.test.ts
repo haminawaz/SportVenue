@@ -1,5 +1,5 @@
 import { hashToken } from '../src/lib/tokens.ts';
-import { COOKIE, createVerifiedOwner, newOwner, PASSWORD, signIn, startApp, type Harness } from './support/harness.ts';
+import { COOKIE, createVerifiedOwner, newOwner, OPERATOR, ORIGIN, PASSWORD, signIn, startApp, type Harness } from './support/harness.ts';
 
 const JO = 'jo@riverside.example';
 const SAM = 'sam@hilltop.example';
@@ -14,72 +14,90 @@ afterAll(() => t.stop());
 const userRow = async (email: string) => (await t.owner.query<Record<string, unknown>>('select * from users where email = $1', [email])).rows[0];
 const me = async (cookie?: string) => (await t.get('/api/me', cookie)).status;
 
-describe('registration', () => {
-  test('creates an owner who must confirm their email before signing in', async () => {
-    const response = await t.post('/api/auth/register', { ...newOwner(' Jo@Riverside.example '), role: 'ADMIN', status: 'DISABLED', emailVerifiedAt: '2020-01-01' });
-    expect(response.status).toBe(202);
-    expect(response.json()).toEqual({});
+describe('signing up', () => {
+  test('saves the owner as waiting, without a password, and with a facility ready to use', async () => {
+    const response = await t.post('/api/auth/register', { ...newOwner(' Jo@Riverside.example '), note: 'We run a league', role: 'ADMIN', status: 'ACTIVE', password: 'ignored99' });
+    expect([response.status, response.json()]).toEqual([202, {}]);
     expect(response.cookies).toEqual([]);
-    // Fields the API does not offer are ignored, not stored.
-    expect(await userRow(JO)).toMatchObject({ role: 'OWNER', status: 'ACTIVE', email_verified_at: null });
+    // Fields the form does not have are ignored, not stored.
+    expect(await userRow(JO)).toMatchObject({ role: 'OWNER', status: 'PENDING', password_hash: null, email_verified_at: null, first_name: 'Maria', last_name: 'Lopez' });
+    const { rows } = await t.owner.query(
+      `select f.name, f.city, f.phone, f.email, f.signup_courts, f.signup_note, s.plan, s.status, s.courts_limit, (select count(*)::int from facility_hours h where h.facility_id = f.id) as days
+       from facilities f join subscriptions s on s.facility_id = f.id`,
+    );
+    expect(rows).toEqual([{ name: 'Riverside Padel', city: 'Austin', phone: '+1 (512) 555-0142', email: JO, signup_courts: '3-5', signup_note: 'We run a league', plan: 'Starter', status: 'TRIALING', courts_limit: 4, days: 7 }]);
+    const notice = await t.mailTo(OPERATOR);
+    expect(notice.subject).toBe('New owner waiting for approval');
+    expect(notice.text).toContain('Facility: Riverside Padel');
+  });
 
-    const token = await t.linkTo(JO);
-    const early = await t.post('/api/auth/sign-in', { email: JO, password: PASSWORD });
-    expect(early.status).toBe(401);
-    expect(early.json()).toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
-    expect(early.cookies).toEqual([]);
+  test('from the form to the dashboard: confirm, be approved, choose a password, log in', async () => {
+    await t.post('/api/auth/register', newOwner(JO));
+    const confirmed = await t.post('/api/auth/verify-email', { token: await t.linkTo(JO) });
+    expect([confirmed.status, confirmed.json()]).toEqual([200, { status: 'PENDING' }]);
 
-    // That attempt sent a fresh link, which replaces the first one.
-    const fresh = await t.linkTo(JO);
-    expect((await t.post('/api/auth/verify-email', { token })).json()).toMatchObject({ code: 'VERIFY_INVALID' });
-    expect((await t.post('/api/auth/verify-email', { token: fresh })).status).toBe(204);
+    // Until someone approves the account, no password can be set and nobody gets in.
+    expect((await t.post('/api/auth/sign-in', { email: JO, password: PASSWORD })).json()).toMatchObject({ code: 'BAD_CREDENTIALS' });
+    await t.post('/api/auth/forgot-password', { email: JO });
+    expect((await t.mailTo(JO)).subject).toBe('Your SportVenue account is being reviewed');
+
+    expect(await t.auth.activate('nobody@club.example')).toBeNull();
+    expect(await t.auth.activate(JO)).toEqual({ emailConfirmed: true });
+    expect(await t.auth.activate(JO)).toBeNull();
+    const welcome = await t.linkTo(JO);
+    expect((await t.post('/api/auth/reset-password', { token: welcome, password: PASSWORD })).status).toBe(204);
     expect(await me(await signIn(t, JO))).toBe(200);
   });
 
-  test('stores the password as Argon2id and nothing else', async () => {
-    await t.post('/api/auth/register', newOwner(JO));
-    const row = await userRow(JO);
-    expect(row!.password_hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
-    expect(JSON.stringify(row)).not.toContain(PASSWORD);
-  });
-
-  test('a taken email gets the same answer, changes nothing, and tells only its owner', async () => {
+  test('an email that is taken gets the same answer, changes nothing, and tells only its owner', async () => {
     await createVerifiedOwner(t, JO);
     const before = await userRow(JO);
-    const response = await t.post('/api/auth/register', { ...newOwner('JO@riverside.example'), password: 'another99pass', firstName: 'Intruder' });
-    expect(response.status).toBe(202);
-    expect(response.json()).toEqual({});
+    const again = await t.post('/api/auth/register', { ...newOwner('JO@riverside.example'), name: 'Intruder' });
+    expect([again.status, again.json()]).toEqual([202, {}]);
     expect(await userRow(JO)).toEqual(before);
     const mail = await t.mailTo(JO);
     expect(mail.subject).toBe('You already have a SportVenue account');
     expect(mail.text).not.toContain('Intruder');
+
+    // Someone still waiting gets a new link, or is told to wait.
+    await t.post('/api/auth/register', newOwner(SAM));
+    const first = await t.linkTo(SAM);
+    await t.post('/api/auth/register', newOwner(SAM));
+    const second = await t.linkTo(SAM);
+    expect((await t.post('/api/auth/verify-email', { token: first })).json()).toMatchObject({ code: 'VERIFY_INVALID' });
+    await t.post('/api/auth/verify-email', { token: second });
+    await t.post('/api/auth/register', newOwner(SAM));
+    expect((await t.mailTo(SAM)).subject).toBe('Your SportVenue account is being reviewed');
   });
 
   test('explains each wrong field', async () => {
-    const response = await t.post('/api/auth/register', { email: 'nope', password: 'short', firstName: ' ', lastName: 'a\u0000b', phone: '12', facilityName: 'X', timezone: 'Mars/Base', currency: 'usd' });
+    const response = await t.post('/api/auth/register', { email: 'nope', name: 'x', phone: '12', facilityName: 'X', city: 'a\u0000b', courts: '99', timezone: 'Mars/Base', currency: 'usd' });
     expect(response.status).toBe(422);
     expect(response.json()).toMatchObject({
       code: 'VALIDATION',
       fieldErrors: {
         email: 'Enter a valid email address.',
-        password: 'Use at least 8 characters.',
-        firstName: 'Enter your first name.',
-        lastName: 'Enter your last name.',
+        name: 'Enter your name.',
         phone: 'Enter a valid phone number.',
         facilityName: 'Enter your facility name.',
-        timezone: 'Choose a time zone.',
+        city: 'Enter your city.',
+        courts: 'Choose how many courts.',
+        timezone: 'Choose a valid timezone.',
         currency: 'Choose a currency.',
       },
     });
   });
 
-  test('is closed unless it is switched on', async () => {
-    const closed = await startApp({ ALLOW_REGISTRATION: 'false' });
-    const response = await closed.post('/api/auth/register', newOwner(JO));
-    await closed.stop();
-    expect(response.status).toBe(403);
-    expect(response.json()).toMatchObject({ code: 'REGISTRATION_CLOSED' });
+  test('demo and quote requests are saved and passed on, without an account', async () => {
+    const { timezone: _timezone, currency: _currency, ...form } = newOwner(JO);
+    const response = await t.post('/api/leads', { ...form, intent: 'quote', note: 'Six courts' });
+    expect(response.status).toBe(201);
+    expect((await t.owner.query('select intent, facility_name, note from leads')).rows).toEqual([{ intent: 'quote', facility_name: 'Riverside Padel', note: 'Six courts' }]);
+    expect((await t.mailTo(OPERATOR)).subject).toBe('New quote request');
     expect(await userRow(JO)).toBeUndefined();
+    expect((await t.post('/api/leads', { ...form, intent: 'start' })).status).toBe(422);
+    for (let i = 0; i < 4; i++) await t.post('/api/leads', { ...form, intent: 'demo' });
+    expect((await t.post('/api/leads', { ...form, intent: 'demo' })).status).toBe(429);
   });
 });
 
@@ -89,12 +107,11 @@ describe('email verification', () => {
     const token = await t.linkTo(JO);
     await t.owner.query(`update user_tokens set expires_at = now() - interval '1 second'`);
     const expired = await t.post('/api/auth/verify-email', { token });
-    expect(expired.status).toBe(410);
-    expect(expired.json()).toMatchObject({ code: 'VERIFY_EXPIRED' });
+    expect([expired.status, expired.json()]).toMatchObject([410, { code: 'VERIFY_EXPIRED' }]);
 
     await t.post('/api/auth/resend-verification', { email: JO });
     const fresh = await t.linkTo(JO);
-    expect((await t.post('/api/auth/verify-email', { token: fresh })).status).toBe(204);
+    expect((await t.post('/api/auth/verify-email', { token: fresh })).status).toBe(200);
     expect((await t.post('/api/auth/verify-email', { token: fresh })).json()).toMatchObject({ code: 'VERIFY_USED' });
     expect((await t.post('/api/auth/verify-email', {})).json()).toMatchObject({ code: 'VERIFY_INVALID' });
   });
@@ -107,6 +124,67 @@ describe('email verification', () => {
     }
     await t.settle();
     expect(t.mails).toEqual([]);
+  });
+
+  test('an active account whose email was never confirmed cannot log in, and gets a new link', async () => {
+    await createVerifiedOwner(t, JO);
+    await t.owner.query('update users set email_verified_at = null');
+    const refused = await t.post('/api/auth/sign-in', { email: JO, password: PASSWORD });
+    expect([refused.status, refused.json()]).toMatchObject([401, { code: 'EMAIL_NOT_VERIFIED' }]);
+    expect(refused.cookies).toEqual([]);
+    expect((await t.post('/api/auth/verify-email', { token: await t.linkTo(JO) })).json()).toEqual({ status: 'ACTIVE' });
+    expect(await me(await signIn(t, JO))).toBe(200);
+  });
+});
+
+describe('the profile', () => {
+  const profile = { firstName: 'Jo', lastName: 'Rivers', email: JO, phone: '' };
+  const save = (cookie: string, body: object) => t.send({ method: 'PATCH', url: '/api/me', payload: body, cookie, headers: { origin: ORIGIN } });
+  let cookie: string;
+  beforeEach(async () => {
+    await createVerifiedOwner(t, JO);
+    cookie = await signIn(t, JO);
+  });
+
+  test('name and phone change at once; an empty phone is cleared', async () => {
+    const response = await save(cookie, profile);
+    expect(response.json()).toMatchObject({ user: { firstName: 'Jo', lastName: 'Rivers', email: JO } });
+    expect((await t.get('/api/me', cookie)).json<{ user: object }>().user).not.toHaveProperty('phone');
+    expect((await save(cookie, { ...profile, firstName: ' ' })).json()).toMatchObject({ fieldErrors: { firstName: 'Enter your first name.' } });
+  });
+
+  test('a new email takes over only when its link is opened, and the old address is told', async () => {
+    const next = 'jo.new@riverside.example';
+    const response = await save(cookie, { ...profile, email: next });
+    expect(response.json()).toMatchObject({ user: { email: JO }, pendingEmail: next });
+    // Until then the old one still works, for logging in and for password links.
+    expect(await me(await signIn(t, JO))).toBe(200);
+    expect((await t.post('/api/auth/sign-in', { email: next, password: PASSWORD })).status).toBe(401);
+
+    expect((await t.post('/api/auth/verify-email', { token: await t.linkTo(next) })).json()).toEqual({ status: 'ACTIVE' });
+    expect((await t.mailTo(JO)).subject).toBe('Your SportVenue login email was changed');
+    expect((await t.get('/api/me', cookie)).json()).toMatchObject({ user: { email: next } });
+    expect((await t.post('/api/auth/sign-in', { email: JO, password: PASSWORD })).status).toBe(401);
+    expect(await me(await signIn(t, next))).toBe(200);
+  });
+
+  test('nobody can keep asking which addresses have an account', async () => {
+    await createVerifiedOwner(t, SAM);
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) statuses.push((await save(cookie, { ...profile, email: SAM })).status);
+    expect(statuses[0]).toBe(422);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  test("another account's email is refused, also when it was taken after asking", async () => {
+    await createVerifiedOwner(t, SAM);
+    expect((await save(cookie, { ...profile, email: SAM })).json()).toMatchObject({ fieldErrors: { email: 'Another account uses this email.' } });
+
+    await save(cookie, { ...profile, email: 'free@riverside.example' });
+    const token = await t.linkTo('free@riverside.example');
+    await t.post('/api/auth/register', newOwner('free@riverside.example'));
+    expect((await t.post('/api/auth/verify-email', { token })).json()).toMatchObject({ code: 'VERIFY_INVALID' });
+    expect(await userRow(JO)).toBeDefined();
   });
 });
 
@@ -298,17 +376,11 @@ describe('password reset', () => {
     expect(t.mails).toEqual([]);
   });
 
-  test('also confirms the email, because the link came from that inbox', async () => {
-    await t.post('/api/auth/register', newOwner(SAM));
-    await t.linkTo(SAM);
-    await t.post('/api/auth/forgot-password', { email: SAM });
-    await t.post('/api/auth/reset-password', { token: await t.linkTo(SAM), password: 'brandnew42' });
-    expect(await me(await signIn(t, SAM, 'brandnew42'))).toBe(200);
-  });
-
   test('a link works only for what it was sent for', async () => {
     await t.post('/api/auth/register', newOwner(SAM));
     const verification = await t.linkTo(SAM);
+    // Even once the account is active, its confirmation link cannot set a password.
+    await t.owner.query(`update users set status = 'ACTIVE' where email = $1`, [SAM]);
     expect((await t.post('/api/auth/reset-password', { token: verification, password: 'brandnew42' })).json()).toMatchObject({ code: 'RESET_INVALID' });
     expect((await t.post('/api/auth/verify-email', { token: await requestLink() })).json()).toMatchObject({ code: 'VERIFY_INVALID' });
   });

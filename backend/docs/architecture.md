@@ -1,21 +1,22 @@
 # Backend architecture
 
-Phase 1 covers the database foundation and authentication. Nothing else is built yet.
+The API behind the SportVenue web app, for owners who run a court venue.
 
-Setup, commands and environment variables are in the [README](../README.md).
+Setup, commands, environment variables and the list of endpoints are in the [README](../README.md). [web-app-map.md](web-app-map.md) connects each screen to its endpoints and tables.
 
 ## What the web app already expects
 
-The web app was finished first, so it sets the contract. The backend follows it.
+The web app was finished first, so it sets the contract. Its demo server, `WebApp/src/dev/mockServer`, has the rules in code: prices, conflicts, limits and messages. The backend gives the same answers.
 
 | Fact in the web app | Where | Effect on the backend |
 | --- | --- | --- |
 | Auth paths are `/api/auth/sign-in`, `/api/auth/sign-out`, `/api/auth/forgot-password`, `/api/auth/reset-password` (GET with a token, and POST) and `/api/me` | `src/session/SessionProvider.tsx`, `src/features/marketing/api.ts` | Those paths are used instead of `/auth/login`, `/auth/logout` and `/auth/me` |
 | Errors are read as `{ message, code, fieldErrors }`, with field errors only on 422 | `src/api/client.ts`, `src/api/errors.ts` | Every error has this shape |
 | Reset links fail with 410 and `RESET_INVALID`, `RESET_EXPIRED` or `RESET_USED`, and last 30 minutes | `ResetPasswordScreen.tsx` | Used links are kept, so "used" and "invalid" can be told apart |
-| The session needs a facility: id, name, time zone, currency | `src/session/types.ts` | A minimal `facilities` table is part of authentication |
+| The session needs a facility: id, name, time zone, currency | `src/session/types.ts` | Every account has a facility from the moment it signs up |
 | There is one role, `OWNER`, and one owner per facility | `src/domain/types.ts`, `src/session/types.ts` | One-value role enum; `users.facility_id` is unique |
-| There is no sign-up form. "Get started" collects a sales lead and has no password field | `RequestDemoScreen.tsx` | Registration exists in the API but is off by default (see below) |
+| "Get started" is the sign-up form, and has no password field | `RequestDemoScreen.tsx` | The account waits for approval, and its owner sets a password from an emailed link (see [Registration](#registration)) |
+| Booking times are written without a zone, as `2026-09-29T20:00:00` | `src/lib/datetime.ts`, `src/domain/types.ts` | They are stored as wall time too (see [Times and money](#times-and-money)) |
 | There is no social login | all auth screens | OAuth is not built |
 
 ## Shape
@@ -45,15 +46,29 @@ backend/
     config/env.ts          reads and validates the environment once
     db/                    pool, Drizzle client, migration runner
     db/schema/             one file per table
-    http/                  errors, validation, CORS, headers, origin check, session guard
-    lib/                   tokens, rate limits, background tasks
+    http/                  errors, validation, shared fields, paging, headers, origin check, session guard
+    jobs/                  what runs on a schedule
+    lib/                   tokens, rate limits, background tasks, local time, money
     mail/                  mail transport and the message texts
-    modules/auth/          routes, schemas, service, repository, password, cookie, limits
+    cli/                   activateOwner: approves an owner who signed up
+    modules/auth/          accounts, sessions, emailed links, the owner's profile
+    modules/facility/      profile, booking settings, opening hours
+    modules/courts/        courts and their day in slots
+    modules/customers/     customers and notes
+    modules/bookings/      bookings, their history, payment reminders
+    modules/payments/      payments received and balances due
+    modules/pricing/       special rates, discounts, price history, and quote.ts: what a slot costs
+    modules/analytics/     the dashboard report
+    modules/opportunities/ suggestions, and detect.ts: how they are found
+    modules/notifications/ the notification list, preferences and emails to the owner
+    modules/billing/       the plan and invoices, read only
+    modules/help/          the help assistant's history
+    modules/leads/         demo and quote requests from the website
     modules/health/        health check
   test/                    integration tests against a real PostgreSQL
 ```
 
-A new module adds a folder under `src/modules` and one `app.use` line in `app.ts`, below the session guard.
+A new module adds a folder under `src/modules` and one `app.use` line in `app.ts`, below the session guard. Small modules leave out the layers they do not need: billing only reads, so it has one file.
 
 ### Libraries
 
@@ -73,29 +88,110 @@ A new module adds a folder under `src/modules` and one `app.use` line in `app.ts
 ## Database
 
 ```text
-facilities 1 ── 1 users 1 ── n sessions
-                       1 ── n user_tokens
-rate_limits (standalone)
+facilities 1 ── 1 users 1 ── n sessions, user_tokens, help_chats 1 ── n help_messages
+    │                   1 ── 1 notification_preferences
+    ├── 7 facility_hours
+    ├── 1 subscriptions, n invoices
+    ├── n courts ◄──────────────┐
+    ├── n customers ◄────────┐  │      customers 1 ── n customer_notes
+    ├── n discounts ◄─────┐  │  │
+    ├── n pricing_rules ──┼──┼──┤      a rule for one court, or for all
+    ├── n bookings ───────┴──┴──┘      bookings 1 ── n booking_events
+    ├── n payments ──► bookings, customers
+    ├── n opportunities ──► courts, bookings, customers
+    ├── n notifications
+    └── n pricing_history
+
+leads, rate_limits (standalone)
 ```
 
 | Table | Holds | Notes |
 | --- | --- | --- |
-| `facilities` | `id`, `name`, `timezone`, `currency` | Only what a session needs. The facility module adds the rest later |
-| `users` | `id`, `facility_id`, `email`, `password_hash`, names, `phone`, `role`, `status`, `email_verified_at` | `email` is unique and always lower case, enforced by a check constraint |
+| `facilities` | The venue: profile, booking settings, time zone, currency, the next booking number | The root of everything an owner has |
+| `facility_hours` | Opening hours, one row for each weekday | |
+| `users` | The owner: names, `email`, `pending_email`, `password_hash`, `status` | `email` is unique and always lower case, enforced by a check constraint. `status` has no default, so nobody becomes active by accident |
 | `sessions` | `token_hash`, `user_id`, `expires_at` | Deleting a row revokes the session |
-| `user_tokens` | `token_hash`, `user_id`, `purpose`, `expires_at`, `used_at` | Email verification and password reset links |
+| `user_tokens` | `token_hash`, `user_id`, `purpose`, `expires_at`, `used_at` | Email confirmation and password links |
+| `courts` | Name, sport, base rate, slot length, status | Names are unique in a facility, ignoring case |
+| `customers`, `customer_notes` | Contact details, usual slot, notes | Phone numbers are unique in a facility, comparing digits only |
+| `bookings` | Court, customer, time, status, price, discount, `amount_paid` | `total` is a generated column. See [Two bookings for one slot](#two-bookings-for-one-slot) |
+| `booking_events` | A booking's history, in words | |
+| `payments` | Money received: amount, method, date, note | Never changed or deleted |
+| `pricing_rules`, `discounts`, `pricing_history` | Special rates, discounts, and every change to a price | History keeps names, not references, so it outlives what it describes |
+| `opportunities` | What the daily check found, and what became of it | One open row for each subject |
+| `notifications`, `notification_preferences` | The owner's list, and the switches in Settings | `once_key` stops the same news from appearing twice |
+| `subscriptions`, `invoices` | The plan and its bills | Only the operator changes them. At most the card's brand, last four digits and expiry |
+| `help_chats`, `help_messages` | The help assistant's history | Which questions were asked, not the answers |
+| `leads` | Demo and quote requests | |
 | `rate_limits` | `key`, `points`, `expire` | Keys are hashed, so no emails or IP addresses are stored |
 
 Decisions:
 
 - **`users.facility_id` is `NOT NULL` and unique.** The database guarantees that every account has the facility its session needs. Adding staff accounts later means dropping the unique constraint.
-- **UUID keys** for users and facilities, so ids cannot be guessed or counted.
-- **All timestamps are `timestamptz`.**
-- **Deleting a user deletes its sessions and tokens.** Deleting a facility that still has a user is refused.
+- **UUID keys** for everything that has an address in the app, so ids cannot be guessed or counted.
+- **Links between records include the facility.** A booking refers to `(facility_id, court_id)`, not only to the court. The database therefore refuses a booking on another facility's court, even if a query forgets to check.
+- **What has history is not deleted.** A court or customer with bookings can only be made inactive. Deleting a facility that still has a user or bookings is refused.
+- **`amount_paid` is stored on the booking**, in the same transaction as each payment, so lists of unpaid bookings need no sum over payments.
+- **A discount's courts are a list of ids, not foreign keys.** If a listed court is deleted, its id stays. Removing the last one would leave an empty list, which means "every court".
 - **Tokens are stored only as SHA-256 hashes.** They are 256 random bits, so a fast hash is enough. Passwords are guessable, so they get Argon2id.
 - **Sessions do not store an IP address or browser string.** Nothing uses them, so they are not collected.
 - **Security events go to the log, not to a table.** No screen or rule reads them yet.
 - **Transactions go through `inTransaction()` in `db/client.ts`.** Drizzle's own `db.transaction()` never returns a connection that is lost as the transaction begins, so enough of those would leave the server without any.
+
+### Times and money
+
+A booking's start and end are the time on the facility's own clock, in a `timestamp` column without a zone. "8 PM on court 1" stays 8 PM when the clocks change, or when the owner corrects the time zone. Moments, such as when a payment arrived, are `timestamptz` and are shown on the facility's clock. "Now" and "today" always mean the facility's.
+
+Money is `numeric(12,2)`. Amounts are rounded to cents at each step, the same way the web app does it.
+
+## Business rules
+
+### Two bookings for one slot
+
+The server checks for a clash first, so that the answer can name the other booking. Two requests that arrive together can both pass that check. The constraint `bookings_no_overlap` then lets only one of them in, and the other gets `409 SLOT_TAKEN`. Cancelled bookings do not count.
+
+A slot must also be in the opening hours, not in the past (five minutes of grace, for a booking made at the counter), and no further ahead than the facility allows.
+
+### Prices
+
+The server works out every price. The web app only shows the quote, and a price in a request is ignored.
+
+- A rate for one court goes before a rate for all courts, and both go before the court's base rate.
+- A game that crosses into another rate pays each rate for its own part, in steps of 30 minutes.
+- Two active rates for the same courts, days and hours are refused.
+- A discount counts as used once it lowers a price. The last use of a limited discount goes to one booking only. Cancelling a booking does not give the use back, the same as in the demo.
+- Moving a booking prices it again. Its own discount stays if it still applies.
+
+### Payments
+
+SportVenue records payments. It does not charge anyone. A payment cannot be more than the balance, also when two arrive together, because the booking is locked while one is saved. "Refund" on a cancellation records that the owner gave the money back.
+
+### Opportunities
+
+`modules/opportunities/detect.ts` looks for these once a day, at most three of each kind:
+
+| Kind | Raised when |
+| --- | --- |
+| Quiet court | Less than 10% of weekday mornings (8 AM to noon) or afternoons (1 to 5 PM) booked over 4 weeks |
+| Full evenings | The open hours between 6 PM and 11 PM fully booked 6 times in a row on one weekday, or 5 times on a Saturday or Sunday |
+| Unpaid balance | The largest balances of games already played |
+| Likely cancellation | The customer cancelled late at least 2 of their last 5 bookings, and has one in the next 7 days |
+| Lapsed regular | At least 4 games in 8 weeks, then none for 3 weeks |
+
+The numbers come from the sample opportunities in the web app's demo. **They are a starting point, not tested advice**, and are constants at the top of the file. One that the owner dismissed never comes back. One that was resolved can be raised again after 28 days.
+
+### Plan
+
+A new facility starts with the Starter trial from the demo data: 4 courts, 14 days. The number of courts is enforced. Nothing happens when the trial ends, and there is no way to pay: the app has no screen for it. Until there is one, change `subscriptions` and `invoices` in the database.
+
+## Scheduled jobs
+
+`src/jobs/schedule.ts` runs the jobs in `jobs.ts` once a minute, in the server's own process. Several servers can run them at once:
+
+- A reminder has a `once_key` with the booking and its start time. Only the server that inserts it sends the email. A booking that is moved gets a new key, so it is reminded about again.
+- The morning run claims one facility at a time, by writing that facility's date to `daily_jobs_ran_on`. Servers skip facilities that another one has claimed.
+
+A server that stops between saving a notification and sending its email loses that email. The notification is still in the list. If the server was down at 6 AM, the morning run happens when it is back.
 
 ## Authentication
 
@@ -136,7 +232,17 @@ Three layers, all server-side:
 
 The order of `app.ts` decides. The few public routes come first, then the guard from `http/authenticate.ts`, then everything else. A route added below the guard needs a valid session, and so does an address that does not exist.
 
-Handlers get the user, role and facility from `authOf(req)`. They never take a user id or facility id from the client to decide whose data it is. The role is loaded from the database on each request, so role checks can use it when a second role exists.
+Handlers get the user and facility from `ownerOf(req)`, which reads only the session. They never take a user id or facility id from the client to decide whose data it is.
+
+Three things keep facilities apart:
+
+1. Every query has the session's `facilityId` in it. Each repository writes that condition once and uses it everywhere.
+2. An id from another facility gives `404`, in an address and in a body, so nobody can find out which ids exist.
+3. The database refuses links between records of two facilities.
+
+`test/isolation.test.ts` tries every route that takes an id with another owner's ids. It reads the routes from the app itself, so a new route fails the test until it is covered.
+
+The help assistant's history belongs to the user, not to the facility. The role is loaded from the database on each request, so role checks can use it when a second role exists.
 
 ### Account enumeration
 
@@ -145,6 +251,7 @@ Handlers get the user, role and facility from `authOf(req)`. They never take a u
 | Sign in | The same message for an unknown email and a wrong password. A dummy hash is checked when the account does not exist, so both take the same time |
 | Forgot password, resend verification | Always `200 {}`. The email is prepared after the answer is sent |
 | Register | Always `202 {}`. If the email is taken, nothing changes and its owner gets an email saying so |
+| Change of email in the profile | "Another account uses this email." Only a signed-in owner sees this, and each try counts toward the limits for emails below |
 
 "This account is not active" and "Confirm your email first" appear only after the correct password.
 
@@ -155,6 +262,8 @@ Handlers get the user, role and facility from `authOf(req)`. They never take a u
 | Any request | 300 a minute per IP address (in memory, per instance) |
 | Sign in | 5 failures in 15 minutes per email and IP address; 50 per IP address; 30 an hour per email |
 | Register | 5 an hour per IP address |
+| Demo and quote requests | 5 an hour per IP address |
+| Payment reminders | 3 a day per booking; 200 a day per facility |
 | Password reset and verification emails | 5 an hour per email; 20 an hour per IP address |
 | Using a reset or verification link | 30 in 15 minutes per IP address |
 
@@ -164,13 +273,30 @@ Attempts are counted before the password is checked, so many requests at once ca
 
 ### Registration
 
-`POST /api/auth/register` works and is tested, but it answers `403 REGISTRATION_CLOSED` unless `ALLOW_REGISTRATION=true`. The website tells owners that SportVenue sets up their account with them, so an open sign-up would contradict the product. Opening it, and adding a sign-up page, is a product decision.
+```text
+"Get started" form ──> PENDING ── approved ──> ACTIVE ── password set from the emailed link ──> can log in
+                          │
+                          └─ email confirmed from its own link, before or after approval
+```
 
-**Do not switch it on in production as it is.** Someone could register another person's email with a password of their own. If that person then presses "Confirm my email", the stranger's password opens an account in their name. Confirming proves who owns the inbox, not who chose the password. A sign-up that sets the password from the emailed link does not have this problem.
+- The form saves the owner, the facility, its opening hours (8 AM to 10 PM every day, to be changed) and the Starter trial. The account has no password.
+- **Approval is a command**, `npm run owner:activate -- EMAIL`, until there is an admin screen. Such a screen can call the same `activate()` in `modules/auth/service.ts`.
+- Approval emails a link that works for 7 days. Opening it and choosing a password also confirms the address. If it has expired, "Forgot password?" sends a new one.
+- **Nobody can sign up with someone else's address and keep a password for it**, because only the emailed link sets one.
+- Signing up again while waiting sends the confirmation again. "Forgot password?" while waiting answers with an email saying that the account is being reviewed.
+- The web app sends the browser's time zone if it offers that zone in its own list, and the currency of its region. The owner can change the time zone in the facility settings.
+
+### A new email address
+
+Saving a new email in the profile stores it as `pending_email` and sends it a link. The old address keeps working until the link is opened, and then gets a message about the change. A typo therefore cannot lock an owner out, and a stranger at an open computer cannot quietly take the account.
 
 ### Emails
 
-Messages are plain text and never include anything a visitor typed, such as a name. Otherwise anyone could register with someone else's address and use SportVenue to send them a message.
+Messages are plain text. Those sent to an address a visitor typed never include anything else they typed, such as a name. Otherwise anyone could sign up with someone else's address and use SportVenue to send them a message.
+
+Payment reminders go to a facility's customer, so they do name the facility, the booking and the amount. Replies go to the facility. They ask for a payment that is due and contain no advertising. Whether a country needs more than that in such a message is a legal question.
+
+Emails to the owner about their own facility follow the switches in Settings, and link to them.
 
 ## Errors and logs
 
@@ -178,6 +304,16 @@ Every error is `{ "code": "...", "message": "..." }`, plus `fieldErrors` on a 42
 
 The log has the method, the route pattern, the status and the time taken. Security events add the user id, and refused ones the IP address. The log never has the URL, because reset links carry their token in it. It never has bodies, cookies, emails or query parameters either. Drizzle puts query parameters in its error messages, so only the underlying PostgreSQL error is logged.
 
-## Not in Phase 1
+## Known limits
 
-Profile editing (`PATCH /api/me`), the lead form (`POST /api/leads`), bookings, courts, customers, payments, pricing, notifications, billing and the help assistant. With the live API switched on, those screens show their error states. The web app therefore stays in mock mode by default.
+| What | Why |
+| --- | --- |
+| No admin screen | Planned separately. Until then: `owner:activate`, and the database for plans and invoices |
+| Push notifications are saved as a choice, not delivered | They need the mobile app. The list in the app and emails work |
+| No text messages | No provider, and no screen asks for them. A reminder needs the customer's email |
+| No online payment, for bookings or for the plan | No screen for it, and no provider |
+| The buffer between bookings does nothing | It is part of the contract, but no screen sets it and the demo does not apply it |
+| The mobile app cannot log in | It expects an access token rather than a cookie |
+| One owner for each facility, no staff accounts | The app has one role |
+| No export or deletion of an account | The Privacy Policy says owners can ask for both. Somebody has to do it in the database |
+| Old notifications, leads and history stay forever | No rule says how long to keep them |

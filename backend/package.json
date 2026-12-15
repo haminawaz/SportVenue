@@ -17,7 +17,9 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
-    "db:migrate:deploy": "node --env-file-if-exists=.env dist/db/migrate.js"
+    "db:migrate:deploy": "node --env-file-if-exists=.env dist/db/migrate.js",
+    "owner:activate": "tsx --env-file-if-exists=.env src/cli/activateOwner.ts",
+    "owner:activate:deploy": "node --env-file-if-exists=.env dist/cli/activateOwner.js"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

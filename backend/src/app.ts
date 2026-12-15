@@ -8,12 +8,34 @@ import { requireSession } from './http/authenticate.ts';
 import { handleErrors, handleNotFound } from './http/errors.ts';
 import { useSecurity } from './http/security.ts';
 import { createSessionCookie } from './http/sessionCookie.ts';
+import { createJobs } from './jobs/jobs.ts';
 import { createBackground } from './lib/background.ts';
 import { createRateLimits, createRequestLimiter } from './lib/rateLimits.ts';
 import type { Mailer } from './mail/mailer.ts';
+import { analyticsRoutes } from './modules/analytics/routes.ts';
+import { createAnalyticsService } from './modules/analytics/service.ts';
 import { accountRoutes, publicAuthRoutes } from './modules/auth/routes.ts';
 import { createAuthService } from './modules/auth/service.ts';
+import { billingRoutes } from './modules/billing/routes.ts';
+import { bookingRoutes } from './modules/bookings/routes.ts';
+import { createBookingService } from './modules/bookings/service.ts';
+import { courtRoutes } from './modules/courts/routes.ts';
+import { createCourtService } from './modules/courts/service.ts';
+import { customerRoutes } from './modules/customers/routes.ts';
+import { createCustomerService } from './modules/customers/service.ts';
+import { facilityRoutes } from './modules/facility/routes.ts';
+import { createFacilityService } from './modules/facility/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
+import { helpRoutes } from './modules/help/routes.ts';
+import { leadRoutes } from './modules/leads/routes.ts';
+import { notificationRoutes } from './modules/notifications/routes.ts';
+import { createNotificationService } from './modules/notifications/service.ts';
+import { opportunityRoutes } from './modules/opportunities/routes.ts';
+import { createOpportunityService } from './modules/opportunities/service.ts';
+import { paymentRoutes } from './modules/payments/routes.ts';
+import { createPaymentService } from './modules/payments/service.ts';
+import { pricingRoutes } from './modules/pricing/routes.ts';
+import { createPricingService } from './modules/pricing/service.ts';
 
 const REQUESTS_PER_MINUTE_PER_IP = 300;
 
@@ -37,7 +59,7 @@ type Options = {
   logStream?: { write: (line: string) => void };
 };
 
-/** Builds the Express app without starting it. `settle` waits for emails that are still being sent. */
+/** Builds the Express app without starting it. `settle` waits for emails that are still being sent, and `jobs` run only when called. */
 export async function buildApp({ config, db, mailer, logStream }: Options) {
   const log = pino({ level: config.logLevel, serializers: { err: loggableError } }, logStream ?? process.stdout);
 
@@ -46,7 +68,9 @@ export async function buildApp({ config, db, mailer, logStream }: Options) {
 
   const background = createBackground(log);
   const cookie = createSessionCookie(config);
-  const auth = await createAuthService({ config, db, mailer, limits: createRateLimits(db.$client), background, log });
+  const limits = createRateLimits(db.$client);
+  const auth = await createAuthService({ config, db, mailer, limits, background, log });
+  const notifications = createNotificationService({ config, db, mailer, background });
 
   const app = express();
   app.disable('x-powered-by');
@@ -59,13 +83,25 @@ export async function buildApp({ config, db, mailer, logStream }: Options) {
   // Open to visitors. Think twice before adding a line here.
   app.use(healthRoutes({ db }));
   app.use(publicAuthRoutes({ auth, cookie }));
+  app.use(leadRoutes({ config, db, mailer, limits, background }));
 
   // Closed by default: everything below this line needs a session. New modules go here.
   app.use(requireSession({ cookie, resolveSession: auth.resolveSession }));
-  app.use(accountRoutes());
+  app.use(accountRoutes({ auth }));
+  app.use(facilityRoutes({ facility: createFacilityService({ db }) }));
+  app.use(courtRoutes({ courts: createCourtService({ db }) }));
+  app.use(customerRoutes({ customers: createCustomerService({ db }) }));
+  app.use(bookingRoutes({ bookings: createBookingService({ db, mailer, limits, notifications }) }));
+  app.use(paymentRoutes({ payments: createPaymentService({ db, notifications }) }));
+  app.use(pricingRoutes({ pricing: createPricingService({ db }) }));
+  app.use(analyticsRoutes({ analytics: createAnalyticsService({ db }) }));
+  app.use(opportunityRoutes({ opportunities: createOpportunityService({ db }) }));
+  app.use(notificationRoutes({ notifications }));
+  app.use(billingRoutes({ db }));
+  app.use(helpRoutes({ db }));
 
   app.use(handleNotFound);
   app.use(handleErrors(log));
 
-  return { app, log, settle: () => background.settle() };
+  return { app, log, auth, jobs: createJobs({ db, notifications, log }), settle: () => background.settle() };
 }
