@@ -1,10 +1,9 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express, type RequestHandler } from 'express';
+import express, { type IRouter, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 
-import type { Config } from '../config/env.ts';
 import { ipKey, type RequestLimiter } from '../lib/rateLimits.ts';
 import { AppError, unsupportedMediaType } from './errors.ts';
 import type { SessionCookie } from './sessionCookie.ts';
@@ -29,11 +28,11 @@ const limitRequests =
 
 /** CSRF: the browser adds the cookie by itself, so check which site is asking before anything changes. */
 const checkOrigin =
-  (webOrigin: string, cookie: SessionCookie, log: Logger): RequestHandler =>
+  (allowedOrigin: string, cookie: SessionCookie, log: Logger): RequestHandler =>
   (req, _res, next) => {
     if (SAFE_METHODS.has(req.method)) return next();
     const { origin } = req.headers;
-    const allowed = origin === undefined ? cookie.read(req) === undefined : origin === webOrigin;
+    const allowed = origin === undefined ? cookie.read(req) === undefined : origin === allowedOrigin;
     if (!allowed) {
       log.warn({ event: 'origin_refused', method: req.method, ip: clientIp(req) }, 'Request from another origin refused');
       throw new AppError(403, 'ORIGIN_NOT_ALLOWED', 'This request did not come from SportVenue.');
@@ -49,17 +48,21 @@ const requireJson: RequestHandler = (req, _res, next) => {
   next();
 };
 
-type Options = { config: Config; cookie: SessionCookie; limiter: RequestLimiter; log: Logger };
+type Options = { origin: string; cookie: SessionCookie; limiter: RequestLimiter; log: Logger };
 
-/** Headers, CORS, the per-IP request limit, the CSRF check and body parsing, for every request. Goes before any route. */
-export function useSecurity(app: Express, { config, cookie, limiter, log }: Options) {
-  app.use(
+/**
+ * Headers, CORS, the per-IP request limit, the CSRF check and body parsing, for
+ * every request. Goes before any route. `origin` is the one site that may call
+ * them: the web app, or the Super Admin panel for its own part.
+ */
+export function useSecurity(router: IRouter, { origin, cookie, limiter, log }: Options) {
+  router.use(
     noStore,
     // The API serves only JSON, so a response opened as a page may load nothing.
     helmet({ contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }),
-    // Before the checks below, so the browser lets the web app read their errors.
+    // Before the checks below, so the browser lets that site read their errors.
     cors({
-      origin: [config.webOrigin],
+      origin: [origin],
       credentials: true,
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Content-Type'],
@@ -68,7 +71,7 @@ export function useSecurity(app: Express, { config, cookie, limiter, log }: Opti
     }),
     limitRequests(limiter),
     cookieParser(),
-    checkOrigin(config.webOrigin, cookie, log),
+    checkOrigin(origin, cookie, log),
     requireJson,
     // Last: nothing above needs the body, so a refused request is never parsed.
     express.json({ limit: '16kb' }),

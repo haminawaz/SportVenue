@@ -48,6 +48,13 @@ export const passwordChangedMessage = (forgotPasswordUrl: string) =>
     forgotPasswordUrl,
   );
 
+/** For someone whose sign-up was not approved, when it is decided and whenever they ask again. */
+export const notApprovedMessage = () =>
+  message('About your SportVenue sign-up', 'Thank you for your interest in SportVenue. We have looked at your details and cannot set up an account for you.', 'If you did not sign up for SportVenue, you can ignore this email.');
+
+export const adminPasswordChangedMessage = () =>
+  message('The SportVenue Super Admin password was changed', 'The password of the Super Admin account was just changed, and every other device was signed out.', 'If this was not you, replace it now with the seed command on the server: npm run admin:seed -- --reset-password');
+
 export const alreadyRegisteredMessage = (signInUrl: string, forgotPasswordUrl: string) =>
   message(
     'You already have a SportVenue account',

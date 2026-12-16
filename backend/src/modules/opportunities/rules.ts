@@ -8,10 +8,13 @@ import { opportunityRules } from '../../db/schema/index.ts';
  * check, so a change applies from the next morning without a restart.
  */
 
-const whole = (min: number, max: number) => z.number().int().min(min).max(max);
-const percent = z.number().min(0).max(100);
-const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 18:00');
-const hours = z.strictObject({ from: clock, to: clock }).refine(({ from, to }) => from < to, { path: ['to'], message: 'must be later than "from"' });
+const whole = (min: number, max: number) => {
+  const message = `must be a whole number from ${min} to ${max}`;
+  return z.number(message).int(message).min(min, message).max(max, message);
+};
+const percent = z.number('must be a number from 0 to 100').min(0, 'must be a number from 0 to 100').max(100, 'must be a number from 0 to 100');
+const clock = z.string('must be a time such as 18:00').regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 18:00');
+const hours = z.strictObject({ from: clock, to: clock }).refine(({ from, to }) => from < to, { path: ['to'], message: 'must be later than the start' });
 
 // Strict: a misspelled name is an error, so it cannot leave the old value in use unnoticed.
 const SETTINGS = {
@@ -32,11 +35,11 @@ const SETTINGS = {
   /** A customer with a booking coming up who cancelled late before. */
   lateCancellation: z
     .strictObject({ lastBookings: whole(1, 50), cancelledLate: whole(1, 50), daysAhead: whole(1, 60) })
-    .refine((r) => r.cancelledLate <= r.lastBookings, { path: ['cancelledLate'], message: 'must not be more than "lastBookings"' }),
+    .refine((r) => r.cancelledLate <= r.lastBookings, { path: ['cancelledLate'], message: 'must not be more than the number of bookings looked at' }),
   /** Somebody who came often and then stopped. */
   lapsedRegular: z
     .strictObject({ absentDays: whole(1, 365), goneAfterDays: whole(1, 730), bookings: whole(1, 100), withinWeeks: whole(1, 52) })
-    .refine((r) => r.absentDays < r.goneAfterDays, { path: ['goneAfterDays'], message: 'must be more than "absentDays"' }),
+    .refine((r) => r.absentDays < r.goneAfterDays, { path: ['goneAfterDays'], message: 'must be more than the days away' }),
 };
 
 export type RuleKind = keyof typeof SETTINGS;
@@ -45,17 +48,28 @@ export type Rule<Kind extends RuleKind> = { mostAtOnce: number; raiseAgainAfterD
 /** Only the kinds that are switched on and make sense. */
 export type Rules = { [Kind in RuleKind]?: Rule<Kind> };
 
+export const isRuleKind = (kind: string): kind is RuleKind => Object.hasOwn(SETTINGS, kind);
+
+/** Checks settings the way the daily check will read them. Problems are keyed by field, for example "periods.morning.to". */
+export function checkSettings(kind: RuleKind, settings: unknown): { settings: Record<string, unknown>; problems: null } | { settings: null; problems: Record<string, string> } {
+  const result = SETTINGS[kind].safeParse(settings);
+  if (result.success) return { settings: result.data, problems: null };
+  const problems: Record<string, string> = {};
+  for (const issue of result.error.issues) problems[issue.path.join('.') || 'settings'] ??= issue.message;
+  return { settings: null, problems };
+}
+
 /** A row with a mistake is left out and named in `problems`, so it cannot stop the other kinds. */
 export async function readRules(db: Database): Promise<{ rules: Rules; problems: string[] }> {
   const rules: Record<string, unknown> = {};
   const problems: string[] = [];
   for (const { kind, enabled, mostAtOnce, raiseAgainAfterDays, settings } of await db.select().from(opportunityRules)) {
     if (!enabled) continue;
-    if (!Object.hasOwn(SETTINGS, kind)) {
+    if (!isRuleKind(kind)) {
       problems.push(`${kind}: the server has no such kind`);
       continue;
     }
-    const result = SETTINGS[kind as RuleKind].safeParse(settings);
+    const result = SETTINGS[kind].safeParse(settings);
     if (result.success) rules[kind] = { mostAtOnce, raiseAgainAfterDays, settings: result.data };
     else problems.push(...result.error.issues.map((i) => `${[kind, ...i.path].join('.')}: ${i.message}`));
   }

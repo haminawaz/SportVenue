@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, isNull, ne, sql, type SQLWrapper } from 'drizzle-orm';
 
 import type { Database, Transaction } from '../../db/client.ts';
 import { facilities, invoices, opportunityRules, planRequests, plans, subscriptions, users } from '../../db/schema/index.ts';
@@ -11,6 +11,20 @@ const today = sql`(now() at time zone ${facilities.timezone})::date`;
 
 /** A trial, or a plan that was cancelled, ends on its date. A paid plan is due that day, and ends after its days of grace. */
 const ended = sql<boolean>`(case when ${subscriptions.status} in ('TRIALING', 'CANCELLED') then ${subscriptions.renewsOn} <= ${today} else ${subscriptions.renewsOn} + ${subscriptions.graceDays}::int < ${today} end)`;
+
+/** Where a facility is with its plan. Worked out from the same dates as `ended`, for lists and counts. Needs `facilities` in the query. */
+export const PHASES = ['NONE', 'TRIAL', 'TRIAL_ENDED', 'ACTIVE', 'GRACE', 'EXPIRED', 'CANCELLED'] as const;
+export type Phase = (typeof PHASES)[number];
+export const phase = sql<Phase>`(case
+  when ${subscriptions.termsFixedAt} is null then 'NONE'
+  when ${subscriptions.status} = 'CANCELLED' then 'CANCELLED'
+  when ${subscriptions.status} = 'TRIALING' then case when ${ended} then 'TRIAL_ENDED' else 'TRIAL' end
+  when ${ended} then 'EXPIRED'
+  when ${subscriptions.renewsOn} < ${today} then 'GRACE'
+  else 'ACTIVE' end)`;
+/** The last day everything works, with the days of grace. */
+export const lastDay = sql<string | null>`(case when ${subscriptions.status} in ('TRIALING', 'CANCELLED') then ${subscriptions.renewsOn} - 1 else ${subscriptions.renewsOn} + ${subscriptions.graceDays}::int end)::text`;
+export const hasEnded = sql<boolean>`coalesce(${subscriptions.termsFixedAt} is not null and ${ended}, false)`;
 
 /**
  * The facility's terms, or null if nobody has given it a plan. `ended` is
@@ -47,7 +61,8 @@ export const findOffers = (db: Db) => db.select().from(plans).where(onOffer).ord
 
 export type Plan = typeof plans.$inferSelect;
 
-const actAs = (tx: Transaction, actor: string) => tx.execute(sql`select set_config('sportvenue.actor', ${actor}, true)`);
+/** Names who makes the changes to plans and terms that follow in this transaction. The database refuses them otherwise. */
+export const actAs = (tx: Transaction, actor: string) => tx.execute(sql`select set_config('sportvenue.actor', ${actor}, true)`);
 
 const closeRequests = (tx: Transaction, facilityId: string) =>
   tx
@@ -72,6 +87,21 @@ export async function renewTerms(tx: Transaction, facilityId: string, actor: str
     .where(and(eq(subscriptions.facilityId, facilityId), isNotNull(subscriptions.termsFixedAt)))
     .returning({ facilityId: subscriptions.facilityId });
   await closeRequests(tx, facilityId);
+  return rows.length > 0;
+}
+
+/**
+ * Cancels the plan or the trial. What was agreed stays as it is, also the date:
+ * it works until `renews_on`, and then it ends without days of grace. False
+ * when there is nothing to cancel.
+ */
+export async function cancelTerms(tx: Transaction, facilityId: string, actor: string) {
+  await actAs(tx, actor);
+  const rows = await tx
+    .update(subscriptions)
+    .set({ status: 'CANCELLED' })
+    .where(and(eq(subscriptions.facilityId, facilityId), isNotNull(subscriptions.termsFixedAt), ne(subscriptions.status, 'CANCELLED')))
+    .returning({ facilityId: subscriptions.facilityId });
   return rows.length > 0;
 }
 

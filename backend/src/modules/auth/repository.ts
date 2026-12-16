@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 import { inTransaction, type Database, type Transaction } from '../../db/client.ts';
 import { isUniqueViolation } from '../../db/errors.ts';
@@ -175,18 +175,17 @@ export async function verifyEmail(db: Database, tokenHash: string) {
  * not use it up. Without an approved plan for new facilities they have none
  * until somebody gives them one. Null when nobody with this email is waiting.
  */
-export async function activateOwner(db: Database, email: string, actor: string) {
-  return inTransaction(db, async (tx) => {
-    const [user] = await tx
-      .update(users)
-      .set({ status: 'ACTIVE' })
-      .where(and(eq(users.email, email), eq(users.status, 'PENDING')))
-      .returning({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, facilityId: users.facilityId });
-    if (!user) return null;
-    const plan = (await findTerms(tx, user.facilityId)) ? null : await findSignupPlan(tx);
-    if (plan) await assignPlan(tx, user.facilityId, plan, { as: 'TRIALING', actor });
-    return { ...user, terms: await findTerms(tx, user.facilityId) };
-  });
+export async function activateOwner(tx: Transaction, waiting: { email: string } | { id: string }, actor: string) {
+  const [user] = await tx
+    .update(users)
+    .set({ status: 'ACTIVE' })
+    // Somebody who was rejected by mistake can still be let in, by id.
+    .where('id' in waiting ? and(eq(users.id, waiting.id), inArray(users.status, ['PENDING', 'REJECTED'])) : and(eq(users.email, waiting.email), eq(users.status, 'PENDING')))
+    .returning({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, facilityId: users.facilityId });
+  if (!user) return null;
+  const plan = (await findTerms(tx, user.facilityId)) ? null : await findSignupPlan(tx);
+  if (plan) await assignPlan(tx, user.facilityId, plan, { as: 'TRIALING', actor });
+  return { ...user, terms: await findTerms(tx, user.facilityId) };
 }
 
 export async function updateProfile(db: Database, userId: string, values: { firstName: string; lastName: string; phone: string | null; pendingEmail?: string }) {

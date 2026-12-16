@@ -5,8 +5,11 @@ import { createdAt, id, moment, updatedAt } from './columns.ts';
 import { facilities } from './facilities.ts';
 
 export const userRole = pgEnum('user_role', ['OWNER']);
-/** PENDING: signed up and waiting for approval. They have no password yet. */
-export const userStatus = pgEnum('user_status', ['PENDING', 'ACTIVE', 'DISABLED']);
+/**
+ * PENDING: signed up and waiting for approval. They have no password yet.
+ * REJECTED: was not approved. DISABLED: was approved, and is suspended now.
+ */
+export const userStatus = pgEnum('user_status', ['PENDING', 'ACTIVE', 'DISABLED', 'REJECTED']);
 
 export const users = pgTable(
   'users',

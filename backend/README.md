@@ -1,8 +1,8 @@
 # SportVenue backend
 
-The API for the SportVenue web app: Node.js, Express 5, TypeScript, PostgreSQL and Drizzle ORM.
+The API for the SportVenue web app and the Super Admin panel: Node.js, Express 5, TypeScript, PostgreSQL and Drizzle ORM.
 
-It covers everything the web app does: accounts, facility, courts, customers, bookings, payments, pricing, analytics, opportunities, notifications, billing and the help assistant.
+It covers everything the web app does: accounts, facility, courts, customers, bookings, payments, pricing, analytics, opportunities, notifications, billing and the help assistant. Under `/api/admin` it serves the panel in `../SuperAdmin`, for whoever runs SportVenue.
 
 - [docs/architecture.md](docs/architecture.md): the design, the database schema, the business rules and the security decisions.
 - [docs/web-app-map.md](docs/web-app-map.md): which screen calls which endpoint and uses which tables.
@@ -38,10 +38,35 @@ You need Node.js 22.12 or newer and PostgreSQL. It was tested with PostgreSQL 17
 
 5. Start the web app: `npm install` and `npm run dev` in `WebApp`. In development it already points at `http://localhost:4000`.
 
-### Create the first account
+### Create the Super Admin
+
+There is exactly one, and only this command can make it. No page and no endpoint can.
+
+1. Put the email and a password of your own in a new file, `.env.seed`, next to `.env`. Git ignores it. The password needs at least 12 characters, with a letter and a number.
+
+   ```bash
+   SUPER_ADMIN_EMAIL=
+   SUPER_ADMIN_PASSWORD=
+   ```
+
+   Put the value in single quotes if it has a `#` or a space in it. Environment variables with these names work too.
+
+2. Create the account. This uses `MIGRATION_DATABASE_URL`.
+
+   ```bash
+   npm run admin:seed
+   ```
+
+3. Delete `.env.seed`. Nothing needs the password any more: the database has only its Argon2id hash.
+
+4. Check that `.env` has `ADMIN_ORIGIN=http://localhost:3001`, restart the server, and start the panel as [its README](../SuperAdmin/README.md) says.
+
+Running the command again changes nothing, also with another email or password. Change the password in the panel, under Account Settings. If it is lost, put the email and a new password in `.env.seed` again and run `npm run admin:seed -- --reset-password`. That also ends every session of the panel, and is written to the audit log. There is no way to read the old password.
+
+### Create the first owner
 
 1. Open `http://localhost:3000/request-demo` and fill in the "Get started" form. This creates the owner, who is not active yet.
-2. Approve the owner:
+2. Approve the owner in the panel, under Approvals. Without the panel, this does the same:
 
    ```bash
    npm run owner:activate -- you@example.com "Your name"
@@ -51,11 +76,11 @@ You need Node.js 22.12 or newer and PostgreSQL. It was tested with PostgreSQL 17
 
 Without a mail server, emails are written to `.outbox/` as text files, so open the newest one there.
 
-Every owner is approved this way until an admin screen exists. Their request is saved in `facilities` (`signup_courts`, `signup_note`) and `users` (`status = 'PENDING'`), and emailed to `OPERATOR_EMAIL` if that is set.
+Every owner needs this approval. Their request is saved in `facilities` (`signup_courts`, `signup_note`) and `users` (`status = 'PENDING'`), and emailed to `OPERATOR_EMAIL` if that is set.
 
 ### Plans and opportunity rules
 
-The plan for new facilities and the limits for opportunities are in the tables `plans` and `opportunity_rules`. **They start with values from the demo, marked `approved = false`.** Until a plan is approved, new facilities get none: they have no limits and no trial that ends. Decide on them before launch: [Business settings](docs/architecture.md#business-settings) shows how to change them.
+The plan for new facilities and the limits for opportunities are in the tables `plans` and `opportunity_rules`. **They start with values from the demo, marked `approved = false`.** Until a plan is approved, new facilities get none: they have no limits and no trial that ends. Decide on them before launch, in the panel under Plans and Opportunity Settings. [Business settings](docs/architecture.md#business-settings) has the rules.
 
 ## Commands
 
@@ -70,10 +95,13 @@ The plan for new facilities and the limits for opportunities are in the tables `
 | `npm run db:check` | Checks that the migration files are consistent |
 | `npm run db:migrate` | Applies new migrations |
 | `npm run db:migrate:deploy` | The same, from the compiled code, for production |
+| `npm run admin:seed` | Creates the one Super Admin account, if there is none. With `-- --reset-password` it replaces a lost password |
 | `npm run owner:activate -- EMAIL "Your name"` | Approves an owner who signed up, starts their trial and emails them a link to choose a password |
 | `npm run plan:renew -- EMAIL "Your name"` | Renews a facility on the terms it has, once its payment has arrived. Also turns a trial into the paid plan |
 | `npm run plan:assign -- EMAIL "Plan" active "Your name"` | Gives a facility a plan with the terms that plan has now. `trial` instead of `active` starts a new trial |
-| `owner:activate:deploy`, `plan:renew:deploy`, `plan:assign:deploy` | The same, from the compiled code, for production |
+| `admin:seed:deploy`, `owner:activate:deploy`, `plan:renew:deploy`, `plan:assign:deploy` | The same, from the compiled code, for production |
+
+The panel does what the `owner` and `plan` commands do, and more. They stay for when the panel is not at hand. Only the panel writes to the audit log. Both write to `billing_changes`.
 
 ### Change the schema
 
@@ -85,7 +113,7 @@ The plan for new facilities and the limits for opportunities are in the tables `
 
 Never edit a migration that has been applied anywhere. Write a new one.
 
-`0002_booking_overlap_and_defaults.sql` was written by hand, because Drizzle cannot generate an exclusion constraint. For a change like that, run `npm run db:generate -- --custom --name what_changed` and write the SQL yourself.
+`0002_booking_overlap_and_defaults.sql` was written by hand, because Drizzle cannot generate an exclusion constraint. The triggers at the end of `0008_super_admin.sql` are written by hand too. For a change like that, run `npm run db:generate -- --custom --name what_changed` and write the SQL yourself.
 
 ### If a migration goes wrong
 
@@ -126,6 +154,9 @@ Wrong or missing values stop the server at startup, with a message that names th
 | `DATABASE_SSL` | `verify` in production, otherwise `disable` | `verify` uses TLS and checks the certificate. `disable` in production starts with a warning in the log. For a private certificate authority, also set Node's `NODE_EXTRA_CA_CERTS` |
 | `MIGRATION_DATABASE_URL` | required for migrations | Connection as `sportvenue_owner`. Keep it out of the server's own environment |
 | `WEB_ORIGIN` | required | The web app's address, without a path. The only site allowed to call the API, and where emailed links point |
+| `ADMIN_ORIGIN` | none | The Super Admin panel's address, without a path: the only site allowed to call `/api/admin`. Must differ from `WEB_ORIGIN`, and use HTTPS in production. Empty means the admin API does not exist |
+| `ADMIN_SESSION_TTL_HOURS` | `8` | How long a sign-in to the panel lasts, 1 to 24 |
+| `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` | required for `admin:seed` | The account to create. Only that command reads them. Keep them out of the server's environment |
 | `TRUST_PROXY` | none; required in production | The reverse proxies in front: their addresses or ranges, or how many there are. `0` means there is none. See [Deploy](#deploy) |
 | `SESSION_TTL_DAYS` | `7` | How long a sign-in lasts, 1 to 30. The web app's Cookie Policy and Privacy Policy say 7 days, so change them together |
 | `SMTP_URL` | required in production | Mail server, as `smtps://USER:PASSWORD@HOST:465` or `smtp://USER:PASSWORD@HOST:587`. Production always uses TLS, so options after a `?` are refused. Write special characters in the password in URL form, such as `%40` for `@` |
@@ -134,7 +165,7 @@ Wrong or missing values stop the server at startup, with a message that names th
 
 ## API
 
-Requests and responses are JSON. Requests that change something must come from `WEB_ORIGIN`. [docs/web-app-map.md](docs/web-app-map.md) shows where each endpoint is used.
+Requests and responses are JSON. Requests that change something must come from `WEB_ORIGIN`, and under `/api/admin` from `ADMIN_ORIGIN`. [docs/web-app-map.md](docs/web-app-map.md) shows where each endpoint is used.
 
 ### Open to visitors
 
@@ -197,6 +228,34 @@ Every one of these works on the signed-in owner's own facility. An id that belon
 | `POST /api/billing/requests` | Asks to renew (no `planId`) or for another plan. Changes nothing by itself | |
 | `GET`, `POST /api/help/chats`, `GET`, `DELETE /api/help/chats/:id`, `POST /api/help/chats/:id/messages` | The help assistant's history, at most 10 chats for each owner | `409` `HELP_CHAT_LIMIT` |
 
+### Only for the Super Admin
+
+All of these are under `/api/admin`, which has its own cookie. An owner's session opens none of them. Without the Super Admin's session, everything except signing in and out answers `401`.
+
+| Endpoint | What it does | Errors of its own |
+| --- | --- | --- |
+| `POST /auth/sign-in` | `email`, `password`. `204`, sets the cookie | `401` `BAD_CREDENTIALS`, the same for a wrong email and a wrong password |
+| `POST /auth/sign-out` | `204`, ends the session | |
+| `GET /me` | The email, and when the password was last changed | |
+| `POST /me/password` | `currentPassword`, `newPassword`, `confirmPassword`. Ends every other session and gives this browser a new one | |
+| `GET /dashboard` | How many owners and subscriptions there are of each kind | |
+| `GET /owners?q=&status=&approval=&from=&to=&phase=&planId=&requested=&sort=` | Owners with their facility and plan, in pages | |
+| `GET /owners/:id` | One owner: account, facility, terms and open request | |
+| `POST /owners/:id/approve` | Lets the owner in, starts the trial and emails the link for a password. Answers `{ emailSent }` | `409` `OWNER_STATUS` |
+| `POST /owners/:id/reject` | Says no to somebody who waits, by email. Optional `reason`, for the audit log only | `409` `OWNER_STATUS` |
+| `POST /owners/:id/suspend`, `/reactivate` | Locks an approved owner out, or lets them in again. Data and terms stay as they are | `409` `OWNER_STATUS` |
+| `GET /owners/:id/subscription/history` | Every change of the terms, in pages | |
+| `POST /owners/:id/subscription/assign` | `planId`, `as` (`ACTIVE` or `TRIALING`), `version` | `409` `CHANGED`, `PLAN_NOT_OFFERED`, `OWNER_STATUS` |
+| `POST /owners/:id/subscription/renew` | `version` | `409` `CHANGED`, `NO_PLAN`, `OWNER_STATUS` |
+| `POST /owners/:id/subscription/cancel` | `version`, optional `reason` | `409` `CHANGED`, `NOTHING_TO_CANCEL`, `OWNER_STATUS` |
+| `GET`, `POST /plans`, `PUT /plans/:id` | Plans. One that is made here is approved. Editing does not approve one | |
+| `POST /plans/:id/approve`, `/activate`, `/deactivate` | | `409` |
+| `PUT /plans/for-new-owners` | `planId`, or `null` for none | `409` `PLAN_NOT_OFFERED` |
+| `GET /opportunity-rules`, `PUT /opportunity-rules/:kind` | When opportunities are raised. Saving also approves | |
+| `GET /audit?q=&action=&targetId=&from=&to=` | The audit log, in pages. There is nothing to change or delete an entry | |
+
+`version` is `subscription.version` from `GET /owners/:id`, or `null` without a plan. It says which terms were on the screen, so a second click cannot renew twice.
+
 Lists in pages answer `{ items, nextCursor, total }`. Pass `nextCursor` back as `cursor` for the next page. `limit` is at most 100.
 
 ### Errors
@@ -211,7 +270,7 @@ Once a trial or a plan is over, most requests that change something answer `403`
 
 Any endpoint can also answer `400` (unreadable request), `403` `ORIGIN_NOT_ALLOWED`, `404`, `413` (over 16 KB), `415` (not JSON), `422`, `429` `RATE_LIMITED` (with `Retry-After`), `500` or `503`. Without a session, every address that is not in the first table answers `401`.
 
-Passwords need 8 to 128 characters, with at least one letter and one number.
+Passwords need 8 to 128 characters, with at least one letter and one number. The Super Admin's needs 12.
 
 ## Scheduled jobs
 
@@ -227,13 +286,15 @@ The server runs them itself, once a minute. There is nothing to install, and sev
 ## Deploy
 
 1. **Give the API an address on the web app's site**, such as `api.example.com` for `app.example.com`. Browsers do not send the session cookie between unrelated domains.
+   The Super Admin panel needs the same: for example `admin.example.com`. Set `ADMIN_ORIGIN` to it.
 2. **Serve it over HTTPS.** Browsers refuse the production cookie without it. TLS normally ends at the reverse proxy.
 3. **Set `TRUST_PROXY` to match the proxies in front.** Too narrow, every visitor seems to have the proxy's address, and one of them can use up the rate limits for everybody. Too broad, visitors can fake their address and avoid the limits.
 4. **Keep tokens out of access logs.** The reset and confirmation links carry one in `/reset-password?token=` and `/verify-email?token=` on the web app's host, and in `/api/auth/reset-password/` on this one. Remove them from the logs of both hosts and their proxies. This server does not log them.
 5. **Set up email with a real provider.** You need an SMTP account, and a sending domain with the SPF, DKIM and DMARC records the provider asks for. Then request a password reset and check that it arrives.
 6. **Run `scripts/setup-database.sql` once** on the production database server. Managed services may need small changes, because their administrator is not a full superuser. This has not been tested on one.
 7. **On each release:** run `npm ci`, `npm run build` and `npm run db:migrate:deploy`, then restart the server. Only the migration step needs `MIGRATION_DATABASE_URL`. After that, `npm ci --omit=dev` leaves out the development packages.
+   For the first release, also create the Super Admin: run `npm run admin:seed:deploy` once, with `MIGRATION_DATABASE_URL`, `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` set for that command only.
 8. **Run it as a long-lived process.** It sends emails after answering and runs the scheduled jobs, so a platform that stops the process between requests would lose both. On `SIGTERM` it finishes open requests and emails first.
-9. **Decide on the plan and the opportunity rules.** See [Plans and opportunity rules](#plans-and-opportunity-rules). The log names the ones that are still placeholders.
+9. **Decide on the plan and the opportunity rules**, in the panel. See [Plans and opportunity rules](#plans-and-opportunity-rules). The log names the ones that are still placeholders.
 10. **Back up the database**, and practise restoring it. Nothing here does that for you.
 11. **Turn off mock data in the web app.** `WebApp/.env.production` switches it on, so that demo deployments work without a server. For the real site, set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL` at the host, then rebuild.

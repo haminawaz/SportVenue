@@ -6,6 +6,7 @@ import pg from 'pg';
 import { buildApp } from '../../src/app.ts';
 import { readConfig } from '../../src/config/env.ts';
 import { createDatabase } from '../../src/db/client.ts';
+import { seedSuperAdmin } from '../../src/modules/admin/seed.ts';
 import type { Message } from '../../src/mail/mailer.ts';
 import { testEnv } from './env.ts';
 
@@ -28,7 +29,7 @@ type RequestOptions = {
   ip?: string;
 };
 
-type Layer = { route?: { path: string; stack: { method: string }[] }; handle: { stack?: Layer[] } };
+type Layer = { route?: { path: string; stack: { method: string }[] }; slash?: boolean; handle: { stack?: Layer[] } };
 
 /** Every route the app has, for example "PATCH /api/courts/:id". */
 const listRoutes = (layers: Layer[]): string[] =>
@@ -64,6 +65,9 @@ export async function startApp(env: Record<string, string> = {}) {
   /** The table owner, for setting up situations the server's own role cannot create. */
   const owner = new pg.Pool({ connectionString: urls.owner, max: 2 });
 
+  /** Each test is another visitor, so a file full of fast tests does not run into the limit for one address. */
+  let visitor = 1;
+
   async function send({ method = 'GET', url, payload, headers, cookie, ip }: RequestOptions) {
     const response = await fetch(base + url, {
       method,
@@ -71,7 +75,7 @@ export async function startApp(env: Record<string, string> = {}) {
       headers: {
         ...(typeof payload === 'object' && { 'content-type': 'application/json' }),
         ...(cookie && { cookie: `${COOKIE}=${cookie}` }),
-        ...(ip && { 'x-forwarded-for': ip }),
+        'x-forwarded-for': ip ?? `10.0.0.${visitor}`,
         ...headers,
       },
       body: typeof payload === 'object' ? JSON.stringify(payload) : payload,
@@ -118,7 +122,7 @@ export async function startApp(env: Record<string, string> = {}) {
   const settings: [string, string][] = [];
   for (const table of ['plans', 'opportunity_rules']) settings.push([table, JSON.stringify((await owner.query<{ all: object }>(`select jsonb_agg(x) as all from ${table} x`)).rows[0]!.all)]);
   async function empty() {
-    await owner.query('truncate facilities, users, leads, rate_limits cascade');
+    await owner.query('truncate facilities, users, leads, rate_limits, super_admin cascade');
     for (const [table, rows] of settings) {
       await decide(`delete from ${table}`);
       await decide(`insert into ${table} select * from jsonb_populate_recordset(null::${table}, $1)`, [rows]);
@@ -126,14 +130,19 @@ export async function startApp(env: Record<string, string> = {}) {
     await owner.query('truncate billing_changes');
     mails.length = 0;
     logs.length = 0;
+    visitor = (visitor % 250) + 1;
   }
+
+  const layers = (app.router as unknown as { stack: Layer[] }).stack;
 
   return {
     db,
     auth,
     billing,
     jobs,
-    routes: listRoutes((app.router as unknown as { stack: Layer[] }).stack),
+    /** The routes for owners and visitors, and those of the Super Admin panel, which are mounted under /api/admin and so have their own short paths. */
+    routes: layers.filter((l) => l.slash !== false).flatMap((l) => listRoutes([l])),
+    adminRoutes: layers.filter((l) => l.slash === false).flatMap((l) => listRoutes([l])),
     owner,
     mails,
     logs,
@@ -259,3 +268,40 @@ export type OwnerApi = Awaited<ReturnType<typeof asOwner>>;
 
 export const COURT = { name: 'Court 1', sport: 'Padel', indoor: true, hourlyRate: 48, slotMinutes: 60 };
 export const CUSTOMER = { name: 'James Carter', phone: '+1 (512) 555-0110', email: 'james@player.example' };
+
+export const ADMIN_ORIGIN = 'http://localhost:3001';
+export const ADMIN_COOKIE = 'sportvenue_admin_session';
+export const ADMIN = { email: 'root@sportvenue.example', password: 'long-enough-1234' };
+
+/** A request from the Super Admin panel: its origin, and its cookie if there is one. */
+export const fromPanel = (t: Harness, cookie?: string) => (method: string, path: string, payload?: object, headers: Record<string, string> = {}) =>
+  t.send({ method, url: `/api/admin${path}`, payload, headers: { origin: ADMIN_ORIGIN, ...(cookie && { cookie: `${ADMIN_COOKIE}=${cookie}` }), ...headers } });
+
+export const seedAdmin = (input: Partial<typeof ADMIN & { resetPassword: boolean }> = {}) => seedSuperAdmin({ url: testEnv().owner, ssl: false, ...ADMIN, ...input });
+
+/** The Super Admin, seeded and signed in. The app has to be started with ADMIN_ORIGIN. Each call checks the status and returns the answer. */
+export async function asAdmin(t: Harness) {
+  await seedAdmin();
+  const response = await fromPanel(t)('POST', '/auth/sign-in', ADMIN);
+  const cookie = response.cookies.find((c) => c.name === ADMIN_COOKIE)?.value;
+  if (!cookie) throw new Error(`Admin sign-in answered ${response.status}: ${response.body}`);
+  const send = fromPanel(t, cookie);
+  async function call<T>(method: string, path: string, payload: object | undefined, statuses: number[]) {
+    const answer = await send(method, path, payload);
+    if (!statuses.includes(answer.status)) throw new Error(`${method} ${path}: got ${answer.status} ${answer.body}`);
+    return (answer.body ? answer.json() : undefined) as T;
+  }
+  return {
+    cookie,
+    get: <T = Json>(path: string) => call<T>('GET', path, undefined, [200]),
+    post: <T = Json>(path: string, payload?: object) => call<T>('POST', path, payload, [200, 201, 204]),
+    put: <T = Json>(path: string, payload: object) => call<T>('PUT', path, payload, [200, 204]),
+    /** Any status, for looking at refusals. */
+    async refused(method: string, path: string, payload?: object) {
+      const answer = await send(method, path, payload);
+      return { status: answer.status, ...(answer.body ? answer.json<{ code: string; message: string; fieldErrors?: Record<string, string> }>() : {}) };
+    },
+  };
+}
+
+export type AdminApi = Awaited<ReturnType<typeof asAdmin>>;

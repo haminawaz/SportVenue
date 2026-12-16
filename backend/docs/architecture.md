@@ -1,6 +1,6 @@
 # Backend architecture
 
-The API behind the SportVenue web app, for owners who run a court venue.
+The API behind the SportVenue web app, for owners who run a court venue, and behind the [Super Admin panel](#the-super-admin), for whoever runs SportVenue.
 
 Setup, commands, environment variables and the list of endpoints are in the [README](../README.md). [web-app-map.md](web-app-map.md) connects each screen to its endpoints and tables.
 
@@ -50,7 +50,8 @@ backend/
     jobs/                  what runs on a schedule
     lib/                   tokens, rate limits, background tasks, local time, money
     mail/                  mail transport and the message texts
-    cli/                   activateOwner: approves an owner who signed up
+    cli/                   commands: seedAdmin, activateOwner, assignPlan, renewPlan
+    modules/admin/         the Super Admin's part, under /api/admin: own session, owners, plans, rules, audit log
     modules/auth/          accounts, sessions, emailed links, the owner's profile
     modules/facility/      profile, booking settings, opening hours
     modules/courts/        courts and their day in slots
@@ -113,6 +114,9 @@ plans, opportunity_rules, billing_changes, leads, rate_limits (standalone)
 | `facility_hours` | Opening hours, one row for each weekday | |
 | `users` | The owner: names, `email`, `pending_email`, `password_hash`, `status` | `email` is unique and always lower case, enforced by a check constraint. `status` has no default, so nobody becomes active by accident |
 | `sessions` | `token_hash`, `user_id`, `expires_at` | Deleting a row revokes the session |
+| `super_admin` | The one account that runs the platform: `email`, `password_hash`, `password_changed_at` | Never more than one row. Only the role of the migrations can add or remove it. See [The Super Admin](#the-super-admin) |
+| `super_admin_sessions` | Where the Super Admin is signed in | Separate from `sessions`, so one kind can never pass for the other |
+| `admin_audit_log` | What the Super Admin did: when, to whom, before and after | Cannot be changed or deleted. See [Audit log](#audit-log) |
 | `user_tokens` | `token_hash`, `user_id`, `purpose`, `expires_at`, `used_at` | Email confirmation and password links |
 | `courts` | Name, sport, base rate, slot length, status | Names are unique in a facility, ignoring case |
 | `customers`, `customer_notes` | Contact details, usual slot, notes | Phone numbers are unique in a facility, comparing digits only |
@@ -139,12 +143,12 @@ Decisions:
 - **UUID keys** for everything that has an address in the app, so ids cannot be guessed or counted.
 - **Links between records include the facility.** A booking refers to `(facility_id, court_id)`, not only to the court. The database therefore refuses a booking on another facility's court, even if a query forgets to check.
 - **What has history is not deleted.** A court or customer with bookings can only be made inactive. Deleting a facility that still has a user or bookings is refused.
-- **What was written about money stays.** Triggers refuse any change to `payments`, `booking_adjustments` and `billing_changes`.
+- **What was written about money stays.** Triggers refuse any change to `payments`, `booking_adjustments` and `billing_changes`, and to `admin_audit_log`.
 - **`amount_paid` is stored on the booking**, in the same transaction as each payment, so lists of unpaid bookings need no sum over payments.
 - **A discount's courts are a list of ids, not foreign keys.** If a listed court is deleted, its id stays. Removing the last one would leave an empty list, which means "every court".
 - **Tokens are stored only as SHA-256 hashes.** They are 256 random bits, so a fast hash is enough. Passwords are guessable, so they get Argon2id.
 - **Sessions do not store an IP address or browser string.** Nothing uses them, so they are not collected.
-- **Security events go to the log, not to a table.** No screen or rule reads them yet.
+- **Security events go to the log, not to a table.** No screen or rule reads them. What the Super Admin decides is another matter: that is in `admin_audit_log`.
 - **Transactions go through `inTransaction()` in `db/client.ts`.** Drizzle's own `db.transaction()` never returns a connection that is lost as the transaction begins, so enough of those would leave the server without any.
 
 ### Times and money
@@ -238,7 +242,7 @@ How a kind is worked out is one function in `detect.ts`. To work it out differen
 
 `plans` holds what is on offer. `subscriptions` holds what each facility has. The Billing page and the court limit use the second, read from the database on every request.
 
-**A facility's terms change only when somebody gives it a plan.** `assignPlan()` in `modules/billing/repository.ts` is the only code that does it. `renewTerms()` moves only the renewal date.
+**A facility's terms change only when somebody gives it a plan.** `assignPlan()` in `modules/billing/repository.ts` is the only code that does it. `renewTerms()` moves only the renewal date, and `cancelTerms()` changes only the status. The panel and the commands use the same functions.
 
 | What happens | Effect on facilities |
 | --- | --- |
@@ -246,8 +250,10 @@ How a kind is worked out is one function in `detect.ts`. To work it out differen
 | The owner is approved | Gets the plan with `for_sign_ups`, if it is approved and active: its terms are copied, and the trial starts that day |
 | ... and there is no such plan | Gets no plan. Billing says so, nothing is limited, nothing ends, and the server's log counts these facilities |
 | A plan is approved, edited or switched off | None. Nobody gets it, loses it or sees other terms, also not those without a plan |
-| `npm run plan:renew` | That facility goes on with the terms it has, also when the plan has changed or is off. Renewed before the end, the new period follows the old one. After it, it starts today |
-| `npm run plan:assign` | That facility gets the plan's terms as they are now, and an email and a notification that say what they are |
+| Renewed, in the panel or with `plan:renew` | That facility goes on with the terms it has, also when the plan has changed or is off. Renewed before the end, the new period follows the old one. After it, it starts today |
+| Given a plan, in the panel or with `plan:assign` | That facility gets the plan's terms as they are now, and an email and a notification that say what they are |
+| Cancelled in the panel | Everything works until `renews_on`, then it ends without days of grace. What was agreed stays, so it can be renewed later. The owner gets an email and a notification |
+| The owner is suspended or reactivated | None. Dates keep running |
 | The owner asks to renew or for another plan | None. The request is saved and emailed to `OPERATOR_EMAIL` |
 
 Rows in `subscriptions` without `terms_fixed_at` are left from before this rule. They were copies of the unapproved demo plan, and count as no plan.
@@ -275,7 +281,7 @@ A plan due on December 1 with 7 days of grace works through December 8, and ends
 - Days are counted on the facility's own clock. Whether a plan has ended is worked out on every request, so no job has to run for it.
 - The lengths are in the database: `trial_days`, `interval` with `interval_count` (3 with `MONTH` is a quarter) and `grace_days`. A facility's own are in `subscriptions`, so a change to the plan is for new terms only.
 - Notices go out in the app and by email, whatever the owner's email switches say, because they are about the account. From 7 days before, every page of the app also says so.
-- **Nothing is charged.** The owner asks to renew, somebody who runs SportVenue confirms the payment and runs `plan:renew`, and everything works again at once.
+- **Nothing is charged.** The owner asks to renew, somebody who runs SportVenue confirms the payment and renews it, and everything works again at once.
 
 **After the end, the server refuses every request that changes something** with `403 PLAN_ENDED`, except the ones listed in `http/planGuard.ts`. A new route is refused until somebody adds it there.
 
@@ -303,28 +309,15 @@ Nothing is deleted or hidden.
 
 `plans` and `opportunity_rules` hold decisions of whoever runs SportVenue. The server reads them when it needs them, so a change applies without a restart or a release.
 
-### Ready for a Super Admin panel
+They are changed in the Super Admin panel, under Plans and Opportunity Settings. `modules/admin/plans.ts` and `rules.ts` check every value before it is saved. The rules are checked with the same code that the daily check reads them with.
 
-The panel is planned, not built. The tables already support what it has to do:
-
-| Task | Where |
-| --- | --- |
-| Create, edit, approve, activate and deactivate plans | `plans`: `approved`, `active`, `for_sign_ups` |
-| Set prices, trial length and court limits | `plans`: `price`, `currency`, `interval`, `trial_days`, `courts_limit` |
-| Give a facility a plan, or renew it once it has paid | `assign()` and `renew()` in `modules/billing/service.ts` |
-| Set how long a payment lasts, and the days of grace | `plans` and `subscriptions`: `interval`, `interval_count`, `grace_days` |
-| Change one facility's terms in another way | `subscriptions` |
-| See who asked to renew, and who changed what | `plan_requests`, `billing_changes` |
-| Approve and tune opportunity rules | `opportunity_rules` |
-| Approve owners | `activate()` in `modules/auth/service.ts` |
-
-What the panel still needs: an admin role and log-in, and its own routes behind a check for that role. Each change must first set who makes it: `select set_config('sportvenue.actor', 'name', true)` in the same transaction. A new kind of limit, such as a number of staff accounts, needs a column and the code that enforces it.
+Every change to `plans` or `subscriptions` first says who makes it, with `actAs()` in `modules/billing/repository.ts`. A new kind of limit, such as a number of staff accounts, needs a column and the code that enforces it.
 
 ### Placeholders
 
-**`approved` tells a decision from a placeholder.** Migration `0003` fills both tables with the demo's values and `approved = false`. While any of those is in use, a production server says so in its log when it starts.
+**`approved` tells a decision from a placeholder.** Migration `0003` fills both tables with the demo's values and `approved = false`. While any of those is in use, a production server says so in its log when it starts. In the panel, a plan is approved with a button of its own, and saving a rule approves it.
 
-Until there is an admin screen, change them with SQL:
+Without the panel, SQL does the same. It does not write to the audit log:
 
 ```sql
 -- The numbers here are examples. A change to a plan must say who makes it.
@@ -442,7 +435,8 @@ Attempts are counted before the password is checked, so many requests at once ca
 
 - The form saves the owner, the facility and its opening hours (8 AM to 10 PM every day, to be changed). The account has no password and no plan.
 - Approval starts the trial, so waiting for it does not use the trial up.
-- **Approval is a command**, `npm run owner:activate -- EMAIL`, until there is an admin screen. Such a screen can call the same `activate()` in `modules/auth/service.ts`.
+- **The Super Admin approves**, in the panel or with `npm run owner:activate -- EMAIL`. Both run `activateOwner()` in `modules/auth/repository.ts`.
+- The Super Admin can also say no: the account is then `REJECTED`. See [Letting owners in](#letting-owners-in).
 - Approval emails a link that works for 7 days. It works once, holds 256 random bits, and only its hash is stored. Opening it and choosing a password also confirms the address. If it has expired, "Forgot password?" sends a new one.
 - **Nobody can sign up with someone else's address and keep a password for it**, because only the emailed link sets one.
 - Signing up again while waiting sends the confirmation again. "Forgot password?" while waiting answers with an email saying that the account is being reviewed.
@@ -460,6 +454,68 @@ Payment reminders go to a facility's customer, so they do name the facility, the
 
 Emails to the owner about their own facility follow the switches in Settings, and link to them.
 
+## The Super Admin
+
+One account runs the platform. It is not an owner with more rights: it has a table, a cookie, sessions and routes of its own, all in `modules/admin`.
+
+### Exactly one account
+
+- **Only the seed makes it**: `npm run admin:seed`, with the email and the password from the environment. There is no endpoint to register, invite or create an administrator.
+- **The database allows one row.** `only_one` is always true and unique.
+- **The running server cannot add, remove or rename it.** A trigger lets only members of the role that owns the tables do that, and the server runs as another role. The server may change the password, nothing else.
+- There is no status. An account that could be switched off could lock everybody out.
+- Seeding again changes nothing, so a release that runs it every time cannot bring an old password back.
+
+### Closed in itself
+
+`/api/admin` is mounted before everything for owners, and no request that comes in there goes on. It exists only if `ADMIN_ORIGIN` is set.
+
+| | Owners | Super Admin |
+| --- | --- | --- |
+| Allowed site | `WEB_ORIGIN` | `ADMIN_ORIGIN`. The two must differ |
+| Cookie | `sportvenue_session` | `sportvenue_admin_session`, with `__Host-` in production. `HttpOnly`, `Secure` in production, `SameSite=Strict` |
+| Sessions | `sessions`, 7 days | `super_admin_sessions`, 8 hours |
+| Guard | `http/authenticate.ts` | `http/adminSession.ts`. Everything below it in `routes.ts` is closed, also an address that does not exist |
+| Wrong sign-ins | See [Rate limits](#rate-limits) | 5 in 15 minutes per IP address, 200 an hour in total |
+| Password | 8 characters, Argon2id | 12 characters, without the name in the email, Argon2id |
+
+- An unknown email and a wrong password get the same answer after the same time.
+- The limit in total is high on purpose: there is one account, so a low one would let a stranger lock it out.
+- A new password needs the current one, at most 5 tries in 15 minutes. It ends every session, gives this browser a new one, and sends an email. If that email was not expected, `npm run admin:seed -- --reset-password` takes the account back.
+- Nothing ever returns or logs a password or its hash.
+
+**Known weakness.** There is no second factor. Put the panel behind a VPN or an access list of the host as well.
+
+### What it can see
+
+Owners' accounts, the profile of their facility, how many courts count toward the limit, and their terms. **Nothing in `modules/admin` reads customers, bookings, payments, cards, password hashes or owners' sessions**, and it cannot sign in as an owner. `test/admin-owners.test.ts` fills a facility with such data and checks that no answer has any of it.
+
+### Letting owners in
+
+```text
+PENDING ── approve ──> ACTIVE ── suspend ──> DISABLED ── reactivate ──> ACTIVE
+   │                      ▲
+   └──── reject ──> REJECTED ── approve after all
+```
+
+- Each decision locks the account, so two at the same moment happen once. The second gets `409`.
+- Approval runs the same code as `owner:activate`: the trial starts that day.
+- A rejected owner gets a short email without the reason. So do later attempts to sign up or to reset the password with that address, and none of them opens anything.
+- Suspending ends every session of the owner. Data and terms are not touched.
+- "Inactive" is not a state of its own. The panel calls `DISABLED` "Suspended".
+
+### Changing terms
+
+The rules are in `modules/billing`, for the panel and the commands alike. The panel adds two things in the same transaction: an entry in the audit log, and a check that the terms are still the ones that were on the screen (`version`). Without that check, two clicks on "Renew" would add two periods.
+
+If the email to the owner cannot be sent, the decision stands and the answer says `emailSent: false`, so that somebody can tell them.
+
+### Audit log
+
+Every decision writes one row to `admin_audit_log` in the same transaction: who, what, about whom, before and after, and the reason if there is one. If the entry cannot be saved, nothing changes. Rows cannot be changed or deleted, not even by the owner of the tables. Only the panel can read them.
+
+`billing_changes` is the second record. A trigger writes it for every change to plans and terms, also for those made with a command or with SQL.
+
 ## Errors and logs
 
 Every error is `{ "code": "...", "message": "..." }`, plus `fieldErrors` on a 422. Unexpected errors are logged and answered with a generic 500. A database that cannot be reached is a 503.
@@ -470,10 +526,12 @@ The log has the method, the route pattern, the status and the time taken. Securi
 
 | What | Why |
 | --- | --- |
-| No Super Admin panel | Planned separately; see [Business settings](#business-settings). Until then: `owner:activate`, `plan:assign`, and the database for plans and invoices |
+| The panel cannot change one facility's price or limit on its own, or make invoices | Nobody has asked for it. Create a plan for that facility and switch it off again: it keeps the terms |
+| The panel does not show demo and quote requests | They are emailed to `OPERATOR_EMAIL` and saved in `leads` |
+| A request to renew can be answered only by renewing or giving a plan | There is no "no, thank you" yet |
 | Push notifications are saved as a choice, not delivered | They need the mobile app. The list in the app and emails work |
 | No text messages | No provider, and no screen asks for them. A reminder needs the customer's email |
-| No online payment, for bookings or for the plan | No provider. Refunds are recorded, not sent, and somebody confirms each renewal with `plan:renew` |
+| No online payment, for bookings or for the plan | No provider. Refunds are recorded, not sent, and somebody confirms each renewal |
 | Credit cannot be paid out as money later | Nobody has decided how that should work |
 | An export is not one moment in time | Long tables are read in pieces, so a change made meanwhile may be in one file and not in another |
 | The buffer between bookings does nothing | It is part of the contract, but no screen sets it and the demo does not apply it |

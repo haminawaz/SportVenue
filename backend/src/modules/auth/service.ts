@@ -1,7 +1,7 @@
 import type { Logger } from 'pino';
 
 import type { Config } from '../../config/env.ts';
-import type { Database } from '../../db/client.ts';
+import { inTransaction, type Database } from '../../db/client.ts';
 import { AppError, invalid } from '../../http/errors.ts';
 import type { Owner } from '../../http/owner.ts';
 import type { Background } from '../../lib/background.ts';
@@ -12,6 +12,7 @@ import {
   accountActiveMessage,
   alreadyRegisteredMessage,
   emailChangedMessage,
+  notApprovedMessage,
   operatorNotice,
   passwordChangedMessage,
   resetPasswordMessage,
@@ -98,7 +99,16 @@ export async function createAuthService({ config, db, mailer, limits, background
     return link;
   }
 
+  /** Emails an owner who was just approved the link to choose their first password. */
+  async function welcome(user: { id: string; email: string }) {
+    log.info({ event: 'activated', userId: user.id }, 'Owner approved');
+    await sendLink('PASSWORD_RESET', user, { ttlMs: FIRST_PASSWORD_TTL_MS, message: accountActiveMessage });
+  }
+
   return {
+    /** For the Super Admin panel, which approves in its own transaction. */
+    welcome,
+
     /** Checks the credentials and opens a session. Returns the token for the cookie. */
     async signIn({ email, password, ip, currentToken }: SignInInput) {
       const byIp = ipKey(ip);
@@ -157,6 +167,7 @@ export async function createAuthService({ config, db, mailer, limits, background
       if (!user) {
         background.run('answer a repeated sign-up', async () => {
           const existing = await repository.findUserByEmail(db, input.email);
+          if (existing?.status === 'REJECTED') return mailer.send(existing.email, notApprovedMessage());
           if (existing?.status !== 'PENDING') return mailer.send(input.email, alreadyRegisteredMessage(webUrl('/sign-in'), webUrl('/forgot-password')));
           return existing.emailVerifiedAt ? mailer.send(existing.email, waitingForApprovalMessage()) : sendLink('EMAIL_VERIFICATION', existing);
         });
@@ -176,7 +187,7 @@ export async function createAuthService({ config, db, mailer, limits, background
     async resendVerification(email: string, ip: string) {
       await limitMail(email, ip);
       const user = await repository.findUserByEmail(db, email);
-      if (user && user.status !== 'DISABLED' && !user.emailVerifiedAt) background.run('send verification email', () => sendLink('EMAIL_VERIFICATION', user));
+      if (user && (user.status === 'ACTIVE' || user.status === 'PENDING') && !user.emailVerifiedAt) background.run('send verification email', () => sendLink('EMAIL_VERIFICATION', user));
     },
 
     async verifyEmail(token: string, ip: string) {
@@ -202,10 +213,9 @@ export async function createAuthService({ config, db, mailer, limits, background
      * Null when nobody with this email is waiting.
      */
     async activate(email: string, actor = 'Owner approval') {
-      const user = await repository.activateOwner(db, email, actor);
+      const user = await inTransaction(db, (tx) => repository.activateOwner(tx, { email }, actor));
       if (!user) return null;
-      log.info({ event: 'activated', userId: user.id }, 'Owner approved');
-      await sendLink('PASSWORD_RESET', user, { ttlMs: FIRST_PASSWORD_TTL_MS, message: accountActiveMessage });
+      await welcome(user);
       return { emailConfirmed: user.emailVerifiedAt !== null, plan: user.terms && { name: user.terms.plan, trialEnds: user.terms.renewsOn } };
     },
 
@@ -227,6 +237,7 @@ export async function createAuthService({ config, db, mailer, limits, background
       await limitMail(email, ip);
       const user = await repository.findUserByEmail(db, email);
       if (user?.status === 'PENDING') background.run('say the account is waiting', () => mailer.send(user.email, waitingForApprovalMessage()));
+      if (user?.status === 'REJECTED') background.run('say the sign-up was not approved', () => mailer.send(user.email, notApprovedMessage()));
       if (user?.status !== 'ACTIVE') return;
       log.info({ event: 'password_reset_requested', userId: user.id }, 'Password reset requested');
       background.run('send password reset email', () => sendLink('PASSWORD_RESET', user));

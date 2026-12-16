@@ -1,16 +1,16 @@
 import type { Config } from '../../config/env.ts';
 import { inTransaction, type Database, type Transaction } from '../../db/client.ts';
 import { omitNulls } from '../../db/sql.ts';
-import { AppError, invalid } from '../../http/errors.ts';
+import { AppError, conflict, invalid } from '../../http/errors.ts';
 import type { Owner } from '../../http/owner.ts';
 import type { Background } from '../../lib/background.ts';
-import { formatDay } from '../../lib/localTime.ts';
+import { addDays, formatDay } from '../../lib/localTime.ts';
 import { formatMoney } from '../../lib/money.ts';
 import type { Limit, RateLimits } from '../../lib/rateLimits.ts';
 import type { Mailer } from '../../mail/mailer.ts';
 import { operatorNotice } from '../../mail/messages.ts';
 import { countCourts } from '../courts/repository.ts';
-import { findFacility } from '../facility/repository.ts';
+import { findFacility, lockFacility } from '../facility/repository.ts';
 import { addNotification } from '../notifications/repository.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import * as repository from './repository.ts';
@@ -22,6 +22,10 @@ export const planEnded = (status: string) =>
 
 type Dependencies = { config: Config; db: Database; mailer: Mailer; limits: RateLimits; notifications: NotificationService; background: Background };
 
+export type Terms = NonNullable<Awaited<ReturnType<typeof repository.findTerms>>>;
+/** `check` runs before the change and can refuse it. `record` runs after it, in the same transaction. */
+export type ChangeOptions = { check?: (tx: Transaction) => Promise<void>; record?: (tx: Transaction, change: { before: Terms | null; after: Terms }) => Promise<void> };
+
 export type BillingService = ReturnType<typeof createBillingService>;
 
 /** "$120 per month" or "$300 per 3 months". */
@@ -32,20 +36,71 @@ export function formatPrice({ price, currency, interval, intervalCount: n }: { p
 
 /** A facility's plan. Nothing here charges a card: renewing is a request that a person decides on. */
 export function createBillingService({ config, db, mailer, limits, notifications, background }: Dependencies) {
-  type Terms = NonNullable<Awaited<ReturnType<typeof repository.findTerms>>>;
-
-  /** Changes a facility's terms and tells the owner what they are now, in the app and by email. */
-  async function change(facilityId: string, apply: (tx: Transaction) => Promise<void>, describe: (after: Terms) => { title: string; body: string }) {
+  /**
+   * Changes a facility's terms and tells the owner what they are now, in the app
+   * and by email. The change stands even if the email fails: `mailError` says so.
+   */
+  async function change(facilityId: string, apply: (tx: Transaction) => Promise<void>, describe: (after: Terms) => { title: string; body: string }, { check, record }: ChangeOptions = {}) {
     const { terms, news } = await inTransaction(db, async (tx) => {
+      // Two changes to one facility take turns, so the second sees what the first did.
+      await lockFacility(tx, facilityId);
+      const before = await repository.findTerms(tx, facilityId);
+      await check?.(tx);
       await apply(tx);
       const after = (await repository.findTerms(tx, facilityId))!;
+      await record?.(tx, { before, after });
       const text = describe(after);
       await addNotification(tx, facilityId, { type: 'SYSTEM', ...text });
       return { terms: after, news: text };
     });
-    await notifications.email(facilityId, 'always', { ...news, path: '/settings/billing' });
-    return terms;
+    const mailError = await notifications.email(facilityId, 'always', { ...news, path: '/settings/billing' }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    return { terms, mailError };
   }
+
+  /** For the commands, where a person waits for the answer and should see that the email failed. */
+  const orThrow = ({ terms, mailError }: Awaited<ReturnType<typeof change>>) => {
+    if (mailError) throw mailError as Error;
+    return terms;
+  };
+
+  const assignTo = (facilityId: string, plan: repository.Plan, as: 'TRIALING' | 'ACTIVE', actor: string, options?: ChangeOptions) =>
+    change(
+      facilityId,
+      (tx) => repository.assignPlan(tx, facilityId, plan, { as, actor }),
+      (after) => ({
+        title: `Your plan is now ${after.plan}`,
+        body: `${formatPrice(after)}, up to ${after.courtsLimit} ${after.courtsLimit === 1 ? 'court' : 'courts'}. ${as === 'TRIALING' ? `Your trial runs until ${formatDay(after.renewsOn)}.` : `It renews on ${formatDay(after.renewsOn)}.`}`,
+      }),
+      options,
+    );
+
+  const renewFor = (facilityId: string, actor: string, options?: ChangeOptions) =>
+    change(
+      facilityId,
+      async (tx) => {
+        if (!(await repository.renewTerms(tx, facilityId, actor))) throw conflict('This facility has no plan to renew. Give it one first.', 'NO_PLAN');
+      },
+      (after) => ({ title: `Your plan ${after.plan} is renewed`, body: `${formatPrice(after)}. The next renewal is on ${formatDay(after.renewsOn)}.` }),
+      options,
+    );
+
+  const cancelFor = (facilityId: string, actor: string, options?: ChangeOptions) =>
+    change(
+      facilityId,
+      async (tx) => {
+        if (!(await repository.cancelTerms(tx, facilityId, actor))) throw conflict('There is no plan to cancel, or it is cancelled already.', 'NOTHING_TO_CANCEL');
+      },
+      (after) => ({
+        title: `Your plan ${after.plan} is cancelled`,
+        body: after.ended
+          ? 'It has ended. Your data is safe: you can still see and export all of it. To go on, ask for a plan under Settings, Subscription and billing.'
+          : `Everything keeps working through ${formatDay(addDays(after.renewsOn, -1))}. After that you can still see and export all your data, but not add anything new.`,
+      }),
+      options,
+    );
 
   return {
     /** Throws once the trial or the plan is over, with its days of grace. A facility without a plan has no limits. */
@@ -93,20 +148,19 @@ export function createBillingService({ config, db, mailer, limits, notifications
       if (!facilityId) return null;
       const plan = (await repository.findOffers(db)).find((p) => p.name.toLowerCase() === planName.toLowerCase());
       if (!plan) throw new Error(`There is no plan "${planName}" that is approved and active.`);
-      return change(facilityId, (tx) => repository.assignPlan(tx, facilityId, plan, { as, actor }), (after) => ({
-        title: `Your plan is now ${after.plan}`,
-        body: `${formatPrice(after)}, up to ${after.courtsLimit} ${after.courtsLimit === 1 ? 'court' : 'courts'}. ${as === 'TRIALING' ? `Your trial runs until ${formatDay(after.renewsOn)}.` : `It renews on ${formatDay(after.renewsOn)}.`}`,
-      }));
+      return orThrow(await assignTo(facilityId, plan, as, actor));
     },
 
     /** For whoever runs SportVenue, once a payment has arrived. The facility keeps the terms it has. */
     async renew(email: string, actor: string) {
       const facilityId = await repository.findFacilityOf(db, email);
       if (!facilityId) return null;
-      const renewed = async (tx: Transaction) => {
-        if (!(await repository.renewTerms(tx, facilityId, actor))) throw new Error(`${email} has no plan to renew. Give them one with plan:assign.`);
-      };
-      return change(facilityId, renewed, (after) => ({ title: `Your plan ${after.plan} is renewed`, body: `${formatPrice(after)}. The next renewal is on ${formatDay(after.renewsOn)}.` }));
+      return orThrow(await renewFor(facilityId, actor));
     },
+
+    // The same for the Super Admin panel, by facility, with its audit entry in the same transaction.
+    assignTo,
+    renewFor,
+    cancelFor,
   };
 }

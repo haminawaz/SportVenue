@@ -13,6 +13,7 @@ import { createJobs } from './jobs/jobs.ts';
 import { createBackground } from './lib/background.ts';
 import { createRateLimits, createRequestLimiter } from './lib/rateLimits.ts';
 import type { Mailer } from './mail/mailer.ts';
+import { createAdminApi } from './modules/admin/api.ts';
 import { analyticsRoutes } from './modules/analytics/routes.ts';
 import { createAnalyticsService } from './modules/analytics/service.ts';
 import { accountRoutes, publicAuthRoutes } from './modules/auth/routes.ts';
@@ -50,7 +51,8 @@ const logRequests =
   (req, res, next) => {
     const start = performance.now();
     res.on('finish', () => {
-      const route = (req.route as { path?: string } | undefined)?.path;
+      const path = (req.route as { path?: string } | undefined)?.path;
+      const route = path && req.baseUrl + path;
       log.info({ method: req.method, route, status: res.statusCode, ms: Math.round(performance.now() - start) }, 'Request');
     });
     next();
@@ -72,7 +74,7 @@ export async function buildApp({ config, db, mailer, logStream }: Options) {
   db.$client.on('error', (err) => log.error({ err }, 'Idle database connection lost'));
 
   const background = createBackground(log);
-  const cookie = createSessionCookie(config);
+  const cookie = createSessionCookie({ name: 'sportvenue_session', production: config.production, sessionTtlMs: config.sessionTtlMs });
   const limits = createRateLimits(db.$client);
   const auth = await createAuthService({ config, db, mailer, limits, background, log });
   const notifications = createNotificationService({ config, db, mailer, background });
@@ -84,7 +86,12 @@ export async function buildApp({ config, db, mailer, logStream }: Options) {
   app.set('trust proxy', config.trustProxy);
 
   app.use(logRequests(log));
-  useSecurity(app, { config, cookie, limiter: createRequestLimiter(REQUESTS_PER_MINUTE_PER_IP, 60), log });
+  const limiter = createRequestLimiter(REQUESTS_PER_MINUTE_PER_IP, 60);
+
+  // First, because it has its own allowed site, cookie and guard. Nothing it gets goes on to the routes below.
+  if (config.admin) app.use('/api/admin', await createAdminApi({ admin: config.admin, production: config.production, db, mailer, auth, billing, limits, limiter, background, log }));
+
+  useSecurity(app, { origin: config.webOrigin, cookie, limiter, log });
 
   // Open to visitors. Think twice before adding a line here.
   app.use(healthRoutes({ db }));
