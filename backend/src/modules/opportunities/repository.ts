@@ -92,11 +92,11 @@ export type Finding = {
   potentialRevenue: number;
 };
 
-/** An owner who dealt with something is not asked about it again for this long. One they dismissed never comes back. */
-const QUIET_DAYS = 28;
-
-/** Saves a finding unless it is already there. Returns its id, or null. */
-export async function raise(db: Database, facilityId: string, finding: Finding) {
+/**
+ * Saves a finding unless it is already there. Returns its id, or null. One the
+ * owner dealt with can come back after `raiseAgainAfterDays`, one they dismissed never.
+ */
+export async function raise(db: Database, facilityId: string, finding: Finding, raiseAgainAfterDays: number) {
   const [known] = await db
     .select({ id: opportunities.id })
     .from(opportunities)
@@ -105,7 +105,7 @@ export async function raise(db: Database, facilityId: string, finding: Finding) 
         mine({ facilityId }),
         eq(opportunities.type, finding.type),
         eq(opportunities.subject, finding.subject),
-        or(isOpen, eq(opportunities.status, 'DISMISSED'), gt(opportunities.closedAt, sql`now() - make_interval(days => ${QUIET_DAYS})`)),
+        or(isOpen, eq(opportunities.status, 'DISMISSED'), gt(opportunities.closedAt, sql`now() - make_interval(days => ${raiseAgainAfterDays}::int)`)),
       ),
     )
     .limit(1);

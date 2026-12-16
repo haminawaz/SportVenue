@@ -55,7 +55,7 @@ export function createCourtService({ db }: { db: Database }) {
         // Locked, so two courts added at once cannot both take the last place in the plan.
         await lockFacility(tx, owner.facilityId);
         const limit = await repository.findCourtsLimit(tx, owner);
-        if ((await repository.countCourts(tx, owner)) >= limit) throw conflict(`Your plan includes ${limit} courts. Upgrade to add more.`, 'PLAN_LIMIT');
+        if ((await repository.countCourts(tx, owner)) >= limit) throw conflict(`Your plan includes ${limit} ${limit === 1 ? 'court' : 'courts'}. Upgrade to add more.`, 'PLAN_LIMIT');
         const id = await repository.insertCourt(tx, owner, input);
         await logChange(tx, owner, { subject: 'COURT_RATE', subjectName: input.name, change: `Created with a base rate of ${formatMoney(input.hourlyRate, owner.currency)} per hour` });
         return summary(tx, owner, id);

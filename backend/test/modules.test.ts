@@ -260,7 +260,7 @@ describe('notifications, plan and help', () => {
 
   test('the plan shows its limit and use', async () => {
     await jo.post('/api/courts', COURT);
-    expect(await jo.get('/api/billing/subscription')).toMatchObject({ plan: 'Starter', status: 'TRIALING', price: 79, courtsLimit: 4, courtsUsed: 1, invoices: [] });
+    expect(await jo.get('/api/billing/subscription')).toMatchObject({ plan: 'Starter', status: 'TRIALING', courtsLimit: 4, courtsUsed: 1, invoices: [] });
   });
 
   test('help chats keep questions and dates only, at most ten of them', async () => {

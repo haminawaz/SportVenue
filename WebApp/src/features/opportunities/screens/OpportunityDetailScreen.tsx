@@ -138,7 +138,7 @@ function Body({ opportunity: o }: { opportunity: Opportunity }) {
             )}
             {suggestion && (
               <Card padded={false}>
-                <CardHeader title="Recommended action" />
+                <CardHeader title="Suggested action" />
                 <div className="flex flex-col gap-3 p-5">
                   <div className="flex items-start gap-2">
                     <Lightbulb size={18} weight="fill" className="mt-0.5 shrink-0 text-accent" aria-hidden />
@@ -170,7 +170,7 @@ function Body({ opportunity: o }: { opportunity: Opportunity }) {
                   {f.money(o.potentialRevenue)}
                 </AppText>
                 <AppText variant="small" tone="muted">
-                  SportVenue’s estimate for the next 4 weeks if acted on.
+                  A rough estimate for the next 4 weeks if you act on it, not a forecast.
                 </AppText>
               </Card>
             ) : null}

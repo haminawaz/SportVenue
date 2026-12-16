@@ -4,6 +4,7 @@ import { inTransaction, type Database, type Transaction } from '../../db/client.
 import { isUniqueViolation } from '../../db/errors.ts';
 import { facilities, facilityHours, sessions, subscriptions, users, userTokens, type UserTokenPurpose } from '../../db/schema/index.ts';
 import type { AuthContext } from '../../http/authenticate.ts';
+import { findSignupPlan } from '../business/repository.ts';
 import type { RegisterInput } from './schemas.ts';
 
 /** Every query authentication makes. No rules here: the service decides, this file reads and writes. */
@@ -21,8 +22,6 @@ export async function findUserByEmail(db: Database, email: string) {
 
 /** What a new facility starts with, until the owner changes it. */
 const DEFAULT_HOURS = { opens: '08:00', closes: '22:00' };
-const TRIAL = { plan: 'Starter', status: 'TRIALING', price: 79, currency: 'USD', courtsLimit: 4 } as const;
-const TRIAL_DAYS = 14;
 
 /** "Maria Lopez Garcia" is Maria, Lopez Garcia. The owner can correct it in their profile. */
 function splitName(name: string) {
@@ -41,7 +40,10 @@ export async function createOwner(db: Database, input: RegisterInput) {
         .returning({ id: facilities.id });
       const facilityId = facility!.id;
       await tx.insert(facilityHours).values(Array.from({ length: 7 }, (_, weekday) => ({ facilityId, weekday, ...DEFAULT_HOURS })));
-      await tx.insert(subscriptions).values({ facilityId, ...TRIAL, renewsOn: sql`current_date + ${TRIAL_DAYS}::int` });
+      const { id: planId, name: plan, price, currency: planCurrency, interval, courtsLimit, trialDays, approved } = await findSignupPlan(tx);
+      await tx
+        .insert(subscriptions)
+        .values({ facilityId, planId, plan, status: 'TRIALING', price, currency: planCurrency, interval, courtsLimit, renewsOn: sql`current_date + ${trialDays}::int`, termsFixedAt: approved ? now : null });
       const [user] = await tx
         .insert(users)
         .values({ facilityId, email, phone, ...splitName(name), status: 'PENDING' })

@@ -18,6 +18,27 @@ export type RecommendedAction = {
   window?: { weekdays: number[]; startTime: string; endTime: string };
 };
 
+/**
+ * When the daily check raises an opportunity: one row for each kind it knows.
+ * Data, like `plans`, so that an admin can change it without a release.
+ */
+export const opportunityRules = pgTable(
+  'opportunity_rules',
+  {
+    /** A name from modules/opportunities/rules.ts, which also says what `settings` holds. */
+    kind: text().primaryKey(),
+    enabled: boolean().notNull().default(true),
+    approved: boolean().notNull().default(false),
+    /** The most that one check raises for one facility. */
+    mostAtOnce: smallint('most_at_once').notNull(),
+    /** One the owner dealt with can be raised again after this long. One they dismissed never is. */
+    raiseAgainAfterDays: smallint('raise_again_after_days').notNull(),
+    settings: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('opportunity_rules_most', sql`${t.mostAtOnce} between 1 and 50`), check('opportunity_rules_again', sql`${t.raiseAgainAfterDays} between 0 and 365`)],
+);
+
 /** Patterns the daily job found in a facility's bookings and payments. */
 export const opportunities = pgTable(
   'opportunities',

@@ -28,7 +28,7 @@ export function OpportunitiesScreen() {
 
   return (
     <Page onRefresh={() => query.refetch()}>
-      <PageHeader title="Revenue opportunities" description="Patterns SportVenue found in your bookings and payments, with a suggested next step for each." />
+      <PageHeader title="Revenue opportunities" description="Patterns in your bookings and payments, with an idea for what to do next. They are automatic suggestions, not business advice." />
       <QueryView
         query={query}
         skeleton={

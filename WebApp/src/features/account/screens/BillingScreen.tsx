@@ -46,7 +46,9 @@ export function BillingScreen() {
                     {s.plan}
                   </AppText>
                   <AppText variant="small" numeric>
-                    {money(s.price)} per {s.interval === 'MONTH' ? 'month' : 'year'} · renews {formatCalendarDate(s.renewsOn)}
+                    {s.price === undefined || !s.renewsOn
+                      ? 'The price of this plan is not confirmed yet. You are not being charged.'
+                      : `${money(s.price)} per ${s.interval === 'MONTH' ? 'month' : 'year'} · renews ${formatCalendarDate(s.renewsOn)}`}
                   </AppText>
                 </Card>
                 <Card className="flex flex-col gap-3">
@@ -77,7 +79,7 @@ export function BillingScreen() {
                   />
                 )}
               </Card>
-              <Notice message="Plan changes and card updates are made in the SportVenue web dashboard." />
+              <Notice message="Plan changes are made by the SportVenue team." />
             </>
           );
         }}

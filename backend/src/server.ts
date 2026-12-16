@@ -5,6 +5,7 @@ import { readConfig, type Config } from './config/env.ts';
 import { createDatabase } from './db/client.ts';
 import { startSchedule } from './jobs/schedule.ts';
 import { createMailer } from './mail/mailer.ts';
+import { findUnapproved } from './modules/business/repository.ts';
 
 function loadConfig(): Config {
   try {
@@ -32,6 +33,11 @@ server.on('error', (err) => {
 server.listen(config.port, config.host, () => log.info({ host: config.host, port: config.port }, 'Listening'));
 const schedule = startSchedule(jobs, log);
 if (config.production && !config.mail.operator) log.warn('OPERATOR_EMAIL is not set: nobody is told about new sign-ups, demo and quote requests');
+if (config.production) {
+  findUnapproved(db)
+    .then((settings) => settings.length > 0 && log.warn({ settings }, 'These business settings are placeholders from the demo that nobody has approved'))
+    .catch((err: unknown) => log.error({ err }, 'Could not check the business settings'));
+}
 
 /** Finishes open requests and emails first, then closes the database connections. */
 async function stop() {

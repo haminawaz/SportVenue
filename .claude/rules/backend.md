@@ -17,9 +17,9 @@ paths:
 
 # Backend, security and data rules
 
-**The API server is in `backend/` and has only authentication so far.** Both apps are clients of it (`src/api/client.ts`). The web app uses the mock server in `WebApp/src/dev/mockServer/` unless `NEXT_PUBLIC_API_URL` is set and `NEXT_PUBLIC_USE_MOCKS` is `0`.
+**The API server is in `backend/` and covers everything the web app does.** Both apps are clients of it (`src/api/client.ts`); the mobile app cannot sign in to it yet. The web app uses the mock server in `WebApp/src/dev/mockServer/` unless `NEXT_PUBLIC_API_URL` is set and `NEXT_PUBLIC_USE_MOCKS` is `0`. `backend/docs/architecture.md` explains the design.
 
-Server-side items below (database, password hashing, CORS, rate limiting, CSRF, email sending, data retention) apply to `backend/`, and to any route handlers, `proxy.ts` or server actions. When auditing a feature the backend does not have yet, mark them NOT APPLICABLE. Never invent backend services. The client-side items always apply.
+Server-side items below (database, password hashing, CORS, rate limiting, CSRF, email sending, data retention) apply to `backend/`, and to any route handlers, `proxy.ts` or server actions. When auditing a feature the backend does not have, such as online payments or the Super Admin panel, mark them NOT APPLICABLE. Never invent backend services. The client-side items always apply.
 
 ## Secrets and environment variables
 
@@ -40,6 +40,7 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 
 - Enforce role-based access control on the server for admin routes, APIs and sensitive resources. Client-side route guards are UX only.
 - Users must never reach another user's or another venue's data (no IDOR). Test cross-user access explicitly.
+- In `backend/`, every query takes the facility from the session (`ownerOf(req)`), never from the request. A new route with an id must be added to `backend/test/isolation.test.ts`, which fails until it is.
 
 ## Input and API security
 
@@ -58,10 +59,18 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 ## Database
 
 - Use parameterized queries or safe ORM methods only, with least-privilege DB accounts, TLS connections and proper access controls.
+- Change the schema with a new Drizzle migration that keeps existing data. Never edit a migration that may have been applied anywhere.
 
 ## Abuse protection
 
 - Rate limiting, login throttling, request size limits, and protection against brute force and resource exhaustion.
+
+## Plans and business settings
+
+- Plans, prices, trial lengths, limits and opportunity rules are rows in PostgreSQL (`plans`, `opportunity_rules`), managed by a future Super Admin panel. Never put such a value in code, in config or in an app. The demo in `WebApp/src/dev/mockServer/` is the only exception.
+- `approved = false` marks a placeholder. Never show its price to an owner, and never describe it as a decision.
+- A facility's own terms are in `subscriptions`. Once `terms_fixed_at` is set, only an explicit, authorized change to that row may alter them. Editing or switching off a plan must not.
+- Nothing charges a card. Never add real charging without explicit authorization.
 
 ## Logging and monitoring
 
@@ -71,7 +80,7 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 ## Production configuration and exposed files
 
 - Production has debug mode, verbose errors, dev endpoints, unnecessary services and insecure defaults turned off.
-- Mocks turn on automatically when `NEXT_PUBLIC_API_URL` is unset (meant for demos). Before a real launch, confirm production points at the live API with mocks off.
+- Mocks turn on when `NEXT_PUBLIC_USE_MOCKS` is `1`, as in the committed `WebApp/.env.production`, and when `NEXT_PUBLIC_API_URL` is unset (meant for demos). Before a real launch, confirm production points at the live API with mocks off.
 - Nothing sensitive is publicly reachable: `.env`, source maps, backups, logs, `.git`, database dumps, config files, private uploads.
 - File, database and backup permissions follow least privilege. Protect sensitive operations, backups and uploads.
 

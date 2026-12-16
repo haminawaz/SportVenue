@@ -8,7 +8,7 @@ Which screen of the web app does what, through which endpoint, with which tables
 
 | Screen | Action | Data | Endpoint | Tables |
 | --- | --- | --- | --- | --- |
-| Get started (`/request-demo`) | Sign up | Form: name, facility, city, phone, email, number of courts, note. Added: time zone, currency | `POST /api/auth/register` | writes `facilities`, `users`, `facility_hours`, `subscriptions`, `user_tokens` |
+| Get started (`/request-demo`) | Sign up | Form: name, facility, city, phone, email, number of courts, note. Added: time zone, currency | `POST /api/auth/register` | `plans`, writes `facilities`, `users`, `facility_hours`, `subscriptions`, `user_tokens` |
 | | "Send again" | Email | `POST /api/auth/resend-verification` | `users`, writes `user_tokens` |
 | Book a demo, Get a quote (`/request-demo?intent=demo`, `quote`) | Send the request | The same form | `POST /api/leads` | writes `leads` |
 | Confirm email (`/verify-email`) | Open the emailed link | Token | `POST /api/auth/verify-email` | writes `users`, `user_tokens` |
@@ -111,7 +111,7 @@ Which screen of the web app does what, through which endpoint, with which tables
 | Notification | Show, mark read or unread | | `GET /api/notifications/:id`, `POST /api/notifications/:id/read`, `/unread` | writes `notifications` |
 | Profile | Save | Form: first name, last name, email, phone | `PATCH /api/me` | writes `users`, and `user_tokens` for a new email |
 | Notification settings | Save | Each switch, and how long before a game | `GET`, `PUT /api/me/notification-preferences` | writes `notification_preferences` |
-| Billing | Show the plan and invoices | | `GET /api/billing/subscription` | `subscriptions`, `invoices`, `courts` |
+| Billing | Show the facility's own terms and invoices. No price until the plan is approved | | `GET /api/billing/subscription` | `subscriptions`, `invoices`, `courts` |
 | Settings, More | Links to the above. The theme is kept in the browser | | | |
 
 ## In the demo, but not in the backend

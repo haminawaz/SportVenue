@@ -7,14 +7,16 @@ import { localText } from '../db/sql.ts';
 import type { Owner } from '../http/owner.ts';
 import { addDays, clockOf, formatClock, nowIn, todayIn } from '../lib/localTime.ts';
 import { formatMoney } from '../lib/money.ts';
+import { fixTerms } from '../modules/business/repository.ts';
 import { addNotification, findRecipient } from '../modules/notifications/repository.ts';
 import type { EmailSetting, NotificationService } from '../modules/notifications/service.ts';
 import { detect } from '../modules/opportunities/detect.ts';
 import { dropPastRisks, raise } from '../modules/opportunities/repository.ts';
+import { readRules } from '../modules/opportunities/rules.ts';
 
 /**
- * What happens without anybody asking: booking reminders every minute, and once
- * a morning opportunities, unpaid balances and the daily summary. Several
+ * What happens without anybody asking: booking reminders and newly approved plans
+ * every minute, and once a morning opportunities, unpaid balances and the daily summary. Several
  * servers may run these at once. The database makes sure each thing happens once.
  */
 
@@ -81,8 +83,10 @@ export function createJobs({ db, notifications, log }: Dependencies) {
 
   async function opportunities(owner: Owner) {
     await dropPastRisks(db, owner.facilityId, nowIn(owner.timezone));
-    for (const finding of await detect(db, owner)) {
-      const id = await raise(db, owner.facilityId, finding);
+    const { rules, problems } = await readRules(db);
+    if (problems.length > 0) log.error({ problems }, 'Opportunity rules with a mistake were left out');
+    for (const { finding, raiseAgainAfterDays } of await detect(db, owner, rules)) {
+      const id = await raise(db, owner.facilityId, finding, raiseAgainAfterDays);
       if (!id) continue;
       await tell(owner.facilityId, null, { type: 'SYSTEM', title: 'New revenue opportunity', body: `${finding.title}. See the suggested action.`, link: { kind: 'opportunity', id }, path: `/opportunities/${id}` });
     }
@@ -183,5 +187,5 @@ export function createJobs({ db, notifications, log }: Dependencies) {
     return done;
   }
 
-  return { bookingReminders, morning };
+  return { bookingReminders, planTerms: () => fixTerms(db), morning };
 }

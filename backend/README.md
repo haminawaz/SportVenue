@@ -53,6 +53,10 @@ Without a mail server, emails are written to `.outbox/` as text files, so open t
 
 Every owner is approved this way until an admin screen exists. Their request is saved in `facilities` (`signup_courts`, `signup_note`) and `users` (`status = 'PENDING'`), and emailed to `OPERATOR_EMAIL` if that is set.
 
+### Plans and opportunity rules
+
+The plan for new facilities and the limits for opportunities are in the tables `plans` and `opportunity_rules`. **They start with values from the demo, marked `approved = false`.** Decide on them before launch: [Business settings](docs/architecture.md#business-settings) shows how to change them.
+
 ## Commands
 
 | Command | What it does |
@@ -204,6 +208,7 @@ The server runs them itself, once a minute. There is nothing to install, and sev
 
 | Job | When | What it does |
 | --- | --- | --- |
+| Plan terms | Every minute | Gives facilities that signed up before their plan was approved its terms |
 | Booking reminders | Every minute | Tells the owner about games that start within the time they chose |
 | Morning run | Once a day for each facility, from 6 AM on its own clock | Looks for opportunities, points out unpaid balances and sends the daily summary |
 
@@ -219,5 +224,6 @@ The server runs them itself, once a minute. There is nothing to install, and sev
 6. **Run `scripts/setup-database.sql` once** on the production database server. Managed services may need small changes, because their administrator is not a full superuser. This has not been tested on one.
 7. **On each release:** run `npm ci`, `npm run build` and `npm run db:migrate:deploy`, then restart the server. Only the migration step needs `MIGRATION_DATABASE_URL`. After that, `npm ci --omit=dev` leaves out the development packages.
 8. **Run it as a long-lived process.** It sends emails after answering and runs the scheduled jobs, so a platform that stops the process between requests would lose both. On `SIGTERM` it finishes open requests and emails first.
-9. **Back up the database**, and practise restoring it. Nothing here does that for you.
-10. **Turn off mock data in the web app.** `WebApp/.env.production` switches it on, so that demo deployments work without a server. For the real site, set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL` at the host, then rebuild.
+9. **Decide on the plan and the opportunity rules.** See [Plans and opportunity rules](#plans-and-opportunity-rules). The log names the ones that are still placeholders.
+10. **Back up the database**, and practise restoring it. Nothing here does that for you.
+11. **Turn off mock data in the web app.** `WebApp/.env.production` switches it on, so that demo deployments work without a server. For the real site, set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL` at the host, then rebuild.

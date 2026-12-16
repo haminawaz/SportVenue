@@ -49,6 +49,37 @@ describe('signing up', () => {
     expect(await me(await signIn(t, JO))).toBe(200);
   });
 
+  test('the link to set the first password is stored as a hash, lasts 7 days and works once', async () => {
+    const signUp = async (email: string) => {
+      await t.post('/api/auth/register', newOwner(email));
+      await t.post('/api/auth/verify-email', { token: await t.linkTo(email) });
+      await t.auth.activate(email);
+      return t.linkTo(email);
+    };
+    const token = await signUp(JO);
+    const { rows } = await t.owner.query<{ row: string; token_hash: string; days: number }>(`select x::text as row, token_hash, round(extract(epoch from expires_at - now()) / 86400)::int as days from user_tokens x where purpose = 'PASSWORD_RESET'`);
+    expect(rows).toMatchObject([{ token_hash: hashToken(token), days: 7 }]);
+    expect(rows[0]!.row).not.toContain(token);
+    // 256 random bits.
+    expect(Buffer.from(token, 'base64url')).toHaveLength(32);
+
+    // Opened twice at the same moment: one wins, and only its password works.
+    const passwords = ['first-choice-1', 'second-choice-2'];
+    const answers = await Promise.all(passwords.map((password) => t.post('/api/auth/reset-password', { token, password })));
+    expect(answers.map((a) => a.status).sort()).toEqual([204, 410]);
+    const [winner, loser] = answers[0]!.status === 204 ? passwords : passwords.toReversed();
+    expect(await me(await signIn(t, JO, winner))).toBe(200);
+    expect((await t.post('/api/auth/sign-in', { email: JO, password: loser })).status).toBe(401);
+    expect((await t.post('/api/auth/reset-password', { token, password: PASSWORD })).json()).toMatchObject({ code: 'RESET_USED' });
+
+    // Expired: refused, and a new one from "Forgot password?" replaces it.
+    const late = await signUp(SAM);
+    await t.owner.query(`update user_tokens set expires_at = now() - interval '1 second' where used_at is null`);
+    expect((await t.post('/api/auth/reset-password', { token: late, password: PASSWORD })).json()).toMatchObject({ code: 'RESET_EXPIRED' });
+    await t.post('/api/auth/forgot-password', { email: SAM });
+    expect((await t.post('/api/auth/reset-password', { token: await t.linkTo(SAM), password: PASSWORD })).status).toBe(204);
+  });
+
   test('a password link stops working if the account goes back to waiting', async () => {
     await t.post('/api/auth/register', newOwner(JO));
     await t.post('/api/auth/verify-email', { token: await t.linkTo(JO) });

@@ -325,13 +325,15 @@ export type Role = 'OWNER';
 
 export type UserProfile = { id: ID; firstName: string; lastName: string; email: string; phone?: string; role: Role };
 
+/** The facility's terms. Plans, prices and limits are set by whoever runs SportVenue and come from the API: never write one in the app. */
 export type Subscription = {
   plan: string;
   status: 'ACTIVE' | 'TRIALING' | 'PAST_DUE' | 'CANCELLED';
-  price: number;
+  /** Missing, like `renewsOn`, until the plan's terms are confirmed. */
+  price?: number;
   currency: string;
   interval: 'MONTH' | 'YEAR';
-  renewsOn: CalendarDate;
+  renewsOn?: CalendarDate;
   courtsLimit: number;
   courtsUsed: number;
   paymentMethod?: { brand: string; last4: string; expires: string };

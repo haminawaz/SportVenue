@@ -6,13 +6,15 @@ Monorepo with two client apps and their API for court venues (padel, tennis, fut
 | --- | --- | --- |
 | `WebApp/` | Next.js 16 (App Router), React 19, Tailwind 4, TanStack Query, Vitest | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 | `MobileApp/` | Expo SDK 57, Expo Router (`src/app/`), React Native, TanStack Query, Jest | `npm run lint`, `npm run typecheck`, `npm test`, `npx expo-doctor` |
-
 | `backend/` | Node.js, Express 5, PostgreSQL, Drizzle ORM, Vitest | `npm run lint`, `npm run typecheck`, `npm test` (needs the test database), `npm run build` |
 
 Each client app has its own `CLAUDE.md` → `AGENTS.md`. Read it before touching that app; framework versions there are newer than training data.
 
-- **The backend has only authentication so far** (`backend/README.md`, `backend/docs/architecture.md`). Both apps call the API through `src/api/client.ts` (`NEXT_PUBLIC_API_URL` on web). By default the web app runs on the seeded mock server in `WebApp/src/dev/mockServer/`, which still defines the contract for everything the backend does not have yet.
+- **The backend covers everything the web app does**: accounts, facility, courts, customers, bookings, payments, pricing, analytics, opportunities, notifications, billing and the help assistant. Read `backend/docs/architecture.md` (design, rules, database) and `backend/docs/web-app-map.md` (screen → endpoint → tables) before changing an endpoint.
+- Both apps call the API through `src/api/client.ts` (`NEXT_PUBLIC_API_URL` on web). In development the web app uses the live API. The seeded mock server in `WebApp/src/dev/mockServer/` serves the unit tests and demo deployments: `WebApp/.env.production` turns it on, so a real deployment has to turn it off. When an endpoint changes, change the mock server too.
 - The web app signs in to the live API with an `HttpOnly` cookie. The mobile app still expects an access token, which the backend does not issue yet.
+- Owners sign up with "Get started" and wait for approval. Until the Super Admin panel exists, approve them with `npm run owner:activate -- EMAIL` in `backend/`.
+- **Subscription plans, prices, trial lengths and limits are never hard-coded**, in any app. They live in PostgreSQL (`plans`, `subscriptions`) and a future Super Admin panel will manage them. The rules for opportunities are in `opportunity_rules` in the same way. Rows with `approved = false` are placeholders from the demo: never present them as commercial decisions or advice.
 - Public site details (name, description, site URL, indexable paths) live in `WebApp/src/config/site.ts`. The site URL comes from `NEXT_PUBLIC_SITE_URL` and is never hard-coded.
 - Legal pages (`/privacy`, `/terms`, `/cookies`) render `src/features/legal/content.ts`, which must stay identical in both apps. Operator details (legal name, address, contact email, governing law, providers) live in `src/config/legal.ts` in each app and are still pending: never fill them with guesses.
 - No analytics or tracking exists. Any optional tool added later must check `hasConsent('analytics')` from `src/lib/consent.ts` (both apps) before it runs, and must be listed in the Cookie Policy.

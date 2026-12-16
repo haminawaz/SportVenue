@@ -22,6 +22,20 @@
       "when": 1797319095686,
       "tag": "0002_booking_overlap_and_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797338763914,
+      "tag": "0003_business_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797397748927,
+      "tag": "0004_plan_terms",
+      "breakpoints": true
     }
   ]
 }

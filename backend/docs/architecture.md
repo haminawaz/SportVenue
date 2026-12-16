@@ -59,9 +59,10 @@ backend/
     modules/payments/      payments received and balances due
     modules/pricing/       special rates, discounts, price history, and quote.ts: what a slot costs
     modules/analytics/     the dashboard report
-    modules/opportunities/ suggestions, and detect.ts: how they are found
+    modules/opportunities/ suggestions. detect.ts: how they are found. rules.ts: what can be set
     modules/notifications/ the notification list, preferences and emails to the owner
     modules/billing/       the plan and invoices, read only
+    modules/business/      the plan for new facilities, and which settings nobody has approved
     modules/help/          the help assistant's history
     modules/leads/         demo and quote requests from the website
     modules/health/        health check
@@ -102,7 +103,7 @@ facilities 1 ── 1 users 1 ── n sessions, user_tokens, help_chats 1 ─�
     ├── n notifications
     └── n pricing_history
 
-leads, rate_limits (standalone)
+plans, opportunity_rules, leads, rate_limits (standalone)
 ```
 
 | Table | Holds | Notes |
@@ -120,7 +121,9 @@ leads, rate_limits (standalone)
 | `pricing_rules`, `discounts`, `pricing_history` | Special rates, discounts, and every change to a price | History keeps names, not references, so it outlives what it describes |
 | `opportunities` | What the daily check found, and what became of it | One open row for each subject |
 | `notifications`, `notification_preferences` | The owner's list, and the switches in Settings | `once_key` stops the same news from appearing twice |
-| `subscriptions`, `invoices` | The plan and its bills | Only the operator changes them. At most the card's brand, last four digits and expiry |
+| `plans` | Plans: terms, whether they are approved and active, and which one new facilities start on | See [Business settings](#business-settings) |
+| `opportunity_rules` | When each kind of opportunity is raised | See [Business settings](#business-settings) |
+| `subscriptions`, `invoices` | A facility's own terms and its bills | Copied from its plan. Later changes to the plan do not touch them. At most the card's brand, last four digits and expiry |
 | `help_chats`, `help_messages` | The help assistant's history | Which questions were asked, not the answers |
 | `leads` | Demo and quote requests | |
 | `rate_limits` | `key`, `points`, `expire` | Keys are hashed, so no emails or IP addresses are stored |
@@ -168,21 +171,76 @@ SportVenue records payments. It does not charge anyone. A payment cannot be more
 
 ### Opportunities
 
-`modules/opportunities/detect.ts` looks for these once a day, at most three of each kind:
+`modules/opportunities/detect.ts` looks for these once a day:
 
-| Kind | Raised when |
+| Kind in `opportunity_rules` | What it looks for | Placeholder values |
+| --- | --- | --- |
+| `quietCourt` | A court that is mostly empty in a part of the weekdays | Less than 10% booked from 8 AM to noon or 1 to 5 PM, over 4 weeks. Suggests 15% off |
+| `fullEvenings` | The same evening fully booked, week after week | 6 PM to 11 PM, 6 weeks in a row, or 5 on a Saturday or Sunday. Suggests 10% more |
+| `unpaidBalance` | The largest balances of games already played | |
+| `lateCancellation` | A customer with a booking coming up who cancelled late before | 2 of their last 5 bookings, and one in the next 7 days |
+| `lapsedRegular` | Somebody who came often and then stopped | 4 games in 8 weeks, then none for 3 weeks |
+
+Each kind raises at most 3 at once, and can raise the same thing again 28 days after it was resolved. One that the owner dismissed never comes back. Both numbers are in the row too.
+
+**These values come from the sample texts in the demo. Nobody has tested them or approved them as advice.** The app calls the results automatic suggestions, and its amounts rough estimates.
+
+How a kind is worked out is one function in `detect.ts`. To work it out differently, change that function. To add a kind, add a function, its settings in `rules.ts`, and a row. The rules are passed in, so facilities could have their own later.
+
+### Plans and a facility's terms
+
+`plans` holds what is on offer. `subscriptions` holds what each facility has, and that is what the Billing page shows and what limits the number of courts. Both are read from the database on every request.
+
+| What happens | Effect |
 | --- | --- |
-| Quiet court | Less than 10% of weekday mornings (8 AM to noon) or afternoons (1 to 5 PM) booked over 4 weeks |
-| Full evenings | The open hours between 6 PM and 11 PM fully booked 6 times in a row on one weekday, or 5 times on a Saturday or Sunday |
-| Unpaid balance | The largest balances of games already played |
-| Likely cancellation | The customer cancelled late at least 2 of their last 5 bookings, and has one in the next 7 days |
-| Lapsed regular | At least 4 games in 8 weeks, then none for 3 weeks |
+| An owner signs up | Gets the plan with `for_sign_ups`. Its terms are copied. If the plan is approved, they are fixed from that moment (`terms_fixed_at`) |
+| ... and the plan is not approved yet | The terms are placeholders. Billing shows no price and says that it is not confirmed. The court limit still applies |
+| The plan is approved | Within a minute, facilities that were waiting for it get its terms as they are then, with a full trial from that day. They are fixed from then on |
+| A plan is edited or switched off | Only new facilities notice. Everyone else keeps their terms |
+| Somebody changes a row in `subscriptions` | That facility has new terms at once. This is the only way to change fixed terms |
 
-The numbers come from the sample opportunities in the web app's demo. **They are a starting point, not tested advice**, and are constants at the top of the file. One that the owner dismissed never comes back. One that was resolved can be raised again after 28 days.
+The database refuses to switch off the plan that new facilities get, and to delete a plan that a facility is on.
 
-### Plan
+Nothing happens when a trial ends, and **nothing is ever charged**: there is no payment provider in the code.
 
-A new facility starts with the Starter trial from the demo data: 4 courts, 14 days. The number of courts is enforced. Nothing happens when the trial ends, and there is no way to pay: the app has no screen for it. Until there is one, change `subscriptions` and `invoices` in the database.
+## Business settings
+
+`plans` and `opportunity_rules` hold decisions of whoever runs SportVenue. The server reads them when it needs them, so a change applies without a restart or a release.
+
+### Ready for a Super Admin panel
+
+The panel is planned, not built. The tables already support what it has to do:
+
+| Task | Where |
+| --- | --- |
+| Create, edit, approve, activate and deactivate plans | `plans`: `approved`, `active`, `for_sign_ups` |
+| Set prices, trial length and court limits | `plans`: `price`, `currency`, `interval`, `trial_days`, `courts_limit` |
+| Change one facility's terms | `subscriptions` |
+| Approve and tune opportunity rules | `opportunity_rules` |
+| Approve owners | `activate()` in `modules/auth/service.ts` |
+
+What the panel still needs: an admin role and log-in, its own routes behind a check for that role, and a record of who changed what. A new kind of limit, such as a number of staff accounts, needs a column and the code that enforces it.
+
+### Placeholders
+
+**`approved` tells a decision from a placeholder.** Migration `0003` fills both tables with the demo's values and `approved = false`. While any of those is in use, a production server says so in its log when it starts.
+
+Until there is an admin screen, change them with SQL:
+
+```sql
+-- The numbers here are examples.
+update plans set price = 99, trial_days = 30, courts_limit = 6, approved = true, updated_at = now() where name = 'Starter';
+
+-- "||" replaces only the settings you name.
+update opportunity_rules set settings = settings || '{"belowPercent": 20}', approved = true, updated_at = now() where kind = 'quietCourt';
+
+-- Switch one kind off.
+update opportunity_rules set enabled = false, updated_at = now() where kind = 'fullEvenings';
+```
+
+A rule with a mistake, such as a misspelled name, is left out and named in the log. The other kinds keep working.
+
+Migration `0002` also has the demo's plan in it, for facilities that existed before subscriptions did. It ran once and does not affect anyone who signs up now.
 
 ## Scheduled jobs
 
@@ -279,9 +337,9 @@ Attempts are counted before the password is checked, so many requests at once ca
                           └─ email confirmed from its own link, before or after approval
 ```
 
-- The form saves the owner, the facility, its opening hours (8 AM to 10 PM every day, to be changed) and the Starter trial. The account has no password.
+- The form saves the owner, the facility, its opening hours (8 AM to 10 PM every day, to be changed) and a trial of the plan for new facilities. The account has no password.
 - **Approval is a command**, `npm run owner:activate -- EMAIL`, until there is an admin screen. Such a screen can call the same `activate()` in `modules/auth/service.ts`.
-- Approval emails a link that works for 7 days. Opening it and choosing a password also confirms the address. If it has expired, "Forgot password?" sends a new one.
+- Approval emails a link that works for 7 days. It works once, holds 256 random bits, and only its hash is stored. Opening it and choosing a password also confirms the address. If it has expired, "Forgot password?" sends a new one.
 - **Nobody can sign up with someone else's address and keep a password for it**, because only the emailed link sets one.
 - Signing up again while waiting sends the confirmation again. "Forgot password?" while waiting answers with an email saying that the account is being reviewed.
 - The web app sends the browser's time zone if it offers that zone in its own list, and the currency of its region. The owner can change the time zone in the facility settings.
@@ -308,7 +366,7 @@ The log has the method, the route pattern, the status and the time taken. Securi
 
 | What | Why |
 | --- | --- |
-| No admin screen | Planned separately. Until then: `owner:activate`, and the database for plans and invoices |
+| No Super Admin panel | Planned separately; see [Business settings](#business-settings). Until then: `owner:activate`, and the database for plans and invoices |
 | Push notifications are saved as a choice, not delivered | They need the mobile app. The list in the app and emails work |
 | No text messages | No provider, and no screen asks for them. A reminder needs the customer's email |
 | No online payment, for bookings or for the plan | No screen for it, and no provider |

@@ -8,44 +8,28 @@ import { addDays, clockOf, dateOf, daysBetween, daysOf, formatClock, minutesOf, 
 import { round2 } from '../../lib/money.ts';
 import { findFacility, findHours, type Hours } from '../facility/repository.ts';
 import type { Finding } from './repository.ts';
+import type { RuleKind, Rules, Settings } from './rules.ts';
 
 /**
- * Looks for patterns worth acting on, once a day for each facility. The limits
- * below are the ones the app's sample opportunities describe, for example "6%
- * between 1 PM and 5 PM over the last 4 weeks" or "booked for 6 weeks running".
+ * Looks for patterns worth a second look, once a day for each facility. When
+ * something counts as one is the business's decision, in the table
+ * opportunity_rules; this file only knows how each is worked out. To work one
+ * out differently, change its function. To add one, add a function to DETECTORS,
+ * its settings to rules.ts, and a row to the table.
  */
 
 const WORKDAYS = [1, 2, 3, 4, 5];
-const MINUTES_OF_DAY = { morning: [8 * 60, 12 * 60], afternoon: [13 * 60, 17 * 60] } as const;
-const EVENING_STARTS = 18 * 60;
-const EVENING_ENDS = 23 * 60;
 
-/** Below this share of a quiet stretch booked, suggest a discount. */
-const QUIET_PERCENT = 10;
-const QUIET_WEEKS = 4;
-const QUIET_DISCOUNT = 15;
-/** What a discount might fill: the estimate shown as "revenue at stake". */
-const QUIET_GAIN = 0.2;
-
-const FULL_WEEKDAYS_IN_A_ROW = 6;
-const FULL_WEEKENDS_IN_A_ROW = 5;
-const PRICE_INCREASE = 10;
-
-const LAPSED_AFTER_DAYS = 21;
-/** Someone gone for longer has moved on. */
-const LAPSED_UNTIL_DAYS = 60;
-const REGULAR_BOOKINGS = 4;
-const REGULAR_WEEKS = 8;
-
-const RISK_OF_LAST = 5;
-const RISK_CANCELLED = 2;
-const RISK_DAYS_AHEAD = 7;
-
-/** So one bad week does not fill the list. */
-const MOST_PER_TYPE = 3;
+/** Every amount is for this long: the app says "for the next 4 weeks". */
+const ESTIMATE_WEEKS = 4;
 
 type Game = { courtId: string; date: string; start: number; end: number; total: number };
 type Court = { id: string; name: string; hourlyRate: number; createdOn: string };
+
+/** What is known about a facility on the day of the check. Nothing here depends on the settings. */
+type Facts = { db: Database; owner: Owner; now: string; today: string; cancellationWindowHours: number; hours: Hours[]; courts: Court[]; games: Game[] };
+
+type Detector<Kind extends RuleKind> = (facts: Facts, settings: Settings[Kind]) => Finding[] | Promise<Finding[]>;
 
 const overlapMinutes = (g: Game, start: number, end: number) => Math.max(0, Math.min(g.end, end) - Math.max(g.start, start));
 /** "6 PM", or "6:30 PM" when it is not on the hour. */
@@ -60,14 +44,15 @@ function openPart(day: Hours, start: number, end: number): [number, number] {
   return day.closed ? [0, 0] : [Math.max(start, minutesOf(day.open)), Math.min(end, minutesOf(day.close))];
 }
 
-function quietCourts(today: string, courtList: Court[], games: Game[], hours: Hours[]): Finding[] {
-  const since = addDays(today, -7 * QUIET_WEEKS);
+const quietCourts: Detector<'quietCourt'> = ({ today, courts: courtList, games, hours }, { weeks, belowPercent, periods, discountPercent, expectedGainPercent }) => {
+  const since = addDays(today, -7 * weeks);
   const days = daysOf(since, addDays(today, -1)).filter((d) => WORKDAYS.includes(weekdayOf(d)));
   return courtList.flatMap((court) => {
     const own = games.filter((g) => g.courtId === court.id && g.date >= since);
     // A new court, or one nobody plays on at all, is a different problem from a quiet afternoon.
     if (court.createdOn > since || own.length === 0) return [];
-    const parts = Object.entries(MINUTES_OF_DAY).flatMap(([part, [start, end]]) => {
+    const parts = Object.entries(periods).flatMap(([part, period]) => {
+      const [start, end] = [minutesOf(period.from), minutesOf(period.to)];
       const open = days.reduce((sum, d) => {
         const [from, to] = openPart(hours[weekdayOf(d)]!, start, end);
         return sum + Math.max(0, to - from);
@@ -76,7 +61,7 @@ function quietCourts(today: string, courtList: Court[], games: Game[], hours: Ho
       return open > 0 ? [{ part, start, end, open, percent: (booked / open) * 100 }] : [];
     });
     const quietest = parts.sort((a, b) => a.percent - b.percent)[0];
-    if (!quietest || quietest.percent >= QUIET_PERCENT) return [];
+    if (!quietest || quietest.percent >= belowPercent) return [];
     const { part, start, end, open, percent } = quietest;
     const next = nextDay(today, WORKDAYS, hours);
     return [
@@ -84,29 +69,29 @@ function quietCourts(today: string, courtList: Court[], games: Game[], hours: Ho
         type: 'LOW_UTILIZATION',
         subject: `court:${court.id}:${part}`,
         title: `${court.name} is quiet on weekday ${part}s`,
-        description: `${court.name} averaged ${Math.round(percent)}% utilization between ${hourLabel(start)} and ${hourLabel(end)} on weekdays over the last ${QUIET_WEEKS} weeks.`,
+        description: `${court.name} averaged ${Math.round(percent)}% utilization between ${hourLabel(start)} and ${hourLabel(end)} on weekdays over the last ${weeks === 1 ? 'week' : `${weeks} weeks`}.`,
         courtId: court.id,
         ...(next && { startAt: `${next}T${clockText(start)}:00`, endAt: `${next}T${clockText(end)}:00` }),
-        recommendedAction: { type: 'DISCOUNT', value: QUIET_DISCOUNT, unit: 'PERCENT', window: { weekdays: WORKDAYS, startTime: clockText(start), endTime: clockText(end) } },
-        potentialRevenue: Math.round((open / 60) * QUIET_GAIN * court.hourlyRate * (1 - QUIET_DISCOUNT / 100)),
+        recommendedAction: { type: 'DISCOUNT', value: discountPercent, unit: 'PERCENT', window: { weekdays: WORKDAYS, startTime: clockText(start), endTime: clockText(end) } },
+        potentialRevenue: Math.round((open / 60) * (ESTIMATE_WEEKS / weeks) * (expectedGainPercent / 100) * court.hourlyRate * (1 - discountPercent / 100)),
       },
     ];
   });
-}
+};
 
-function fullEvenings(today: string, courtList: Court[], games: Game[], hours: Hours[]): Finding[] {
-  return courtList.flatMap((court) =>
+const fullEvenings: Detector<'fullEvenings'> = ({ today, courts: courtList, games, hours }, { hours: evening, weekdaysInARow, weekendsInARow, priceIncreasePercent }) =>
+  courtList.flatMap((court) =>
     WEEKDAYS.flatMap((dayName, weekday): Finding[] => {
-      const [start, end] = openPart(hours[weekday]!, EVENING_STARTS, EVENING_ENDS);
+      const [start, end] = openPart(hours[weekday]!, minutesOf(evening.from), minutesOf(evening.to));
       if (end - start < 60) return [];
       const weekend = weekday === 0 || weekday === 6;
-      const inARow = weekend ? FULL_WEEKENDS_IN_A_ROW : FULL_WEEKDAYS_IN_A_ROW;
+      const inARow = weekend ? weekendsInARow : weekdaysInARow;
       const last = daysOf(addDays(today, -7 * inARow), addDays(today, -1)).filter((d) => weekdayOf(d) === weekday);
       const own = games.filter((g) => g.courtId === court.id);
       const full = last.length === inARow && last.every((d) => own.filter((g) => g.date === d).reduce((sum, g) => sum + overlapMinutes(g, start, end), 0) >= end - start);
       if (!full) return [];
-      const lastFour = own.filter((g) => last.slice(-4).includes(g.date));
-      const revenue = lastFour.reduce((sum, g) => sum + (g.total * overlapMinutes(g, start, end)) / (g.end - g.start), 0);
+      const recent = last.slice(-ESTIMATE_WEEKS);
+      const revenue = own.filter((g) => recent.includes(g.date)).reduce((sum, g) => sum + (g.total * overlapMinutes(g, start, end)) / (g.end - g.start), 0);
       const next = nextDay(today, [weekday], hours);
       const hoursText = `from ${hourLabel(start)} to ${hourLabel(end)}`;
       return [
@@ -117,15 +102,14 @@ function fullEvenings(today: string, courtList: Court[], games: Game[], hours: H
           description: weekend ? `Every slot ${hoursText} was booked for ${inARow} ${dayName}s in a row.` : `Every ${dayName} slot ${hoursText} was booked for ${inARow} weeks running.`,
           courtId: court.id,
           ...(next && { startAt: `${next}T${clockText(start)}:00`, endAt: `${next}T${clockText(end)}:00` }),
-          recommendedAction: { type: 'PRICE_INCREASE', value: PRICE_INCREASE, unit: 'PERCENT', window: { weekdays: [weekday], startTime: clockText(start), endTime: clockText(end) } },
-          potentialRevenue: Math.round(revenue * (PRICE_INCREASE / 100)),
+          recommendedAction: { type: 'PRICE_INCREASE', value: priceIncreasePercent, unit: 'PERCENT', window: { weekdays: [weekday], startTime: clockText(start), endTime: clockText(end) } },
+          potentialRevenue: Math.round((revenue / recent.length) * ESTIMATE_WEEKS * (priceIncreasePercent / 100)),
         },
       ];
     }),
   );
-}
 
-async function unpaidBalances(db: Database, owner: Owner, today: string): Promise<Finding[]> {
+const unpaidBalances: Detector<'unpaidBalance'> = async ({ db, owner, today }) => {
   const owed = sql<number>`(${bookings.total} - ${bookings.amountPaid})`;
   const rows = await db
     .select({ id: bookings.id, courtId: bookings.courtId, courtName: courts.name, customerId: bookings.customerId, customerName: customers.name, date: sql<string>`${bookings.startAt}::date::text`, owed: owed.mapWith(Number) })
@@ -134,7 +118,8 @@ async function unpaidBalances(db: Database, owner: Owner, today: string): Promis
     .innerJoin(customers, eq(customers.id, bookings.customerId))
     .where(and(eq(bookings.facilityId, owner.facilityId), sql`${bookings.status} <> 'CANCELLED' and ${bookings.amountPaid} < ${bookings.total}`, sql`${bookings.startAt} < ${today}`))
     .orderBy(desc(owed), asc(bookings.startAt))
-    .limit(MOST_PER_TYPE);
+    // More than the list will ever show of one kind.
+    .limit(50);
   return rows.map((b) => ({
     type: 'OUTSTANDING_PAYMENT',
     subject: `booking:${b.id}`,
@@ -146,9 +131,9 @@ async function unpaidBalances(db: Database, owner: Owner, today: string): Promis
     recommendedAction: { type: 'REMIND' },
     potentialRevenue: b.owed,
   }));
-}
+};
 
-async function likelyCancellations(db: Database, owner: Owner, now: string, windowHours: number): Promise<Finding[]> {
+const likelyCancellations: Detector<'lateCancellation'> = async ({ db, owner, now, cancellationWindowHours: windowHours }, { lastBookings, cancelledLate, daysAhead }) => {
   if (windowHours === 0) return [];
   const upcoming = await db
     .selectDistinctOn([bookings.customerId], { id: bookings.id, courtId: bookings.courtId, customerId: bookings.customerId, customerName: customers.name, startAt: localText(bookings.startAt), endAt: localText(bookings.endAt), total: bookings.total })
@@ -159,7 +144,7 @@ async function likelyCancellations(db: Database, owner: Owner, now: string, wind
         eq(bookings.facilityId, owner.facilityId),
         inArray(bookings.status, ['CONFIRMED', 'PENDING']),
         sql`${bookings.startAt} > ${now}`,
-        sql`${bookings.startAt} < ${addDays(dateOf(now), RISK_DAYS_AHEAD)}`,
+        sql`${bookings.startAt} < ${addDays(dateOf(now), daysAhead)}`,
       ),
     )
     .orderBy(bookings.customerId, asc(bookings.startAt));
@@ -187,12 +172,12 @@ async function likelyCancellations(db: Database, owner: Owner, now: string, wind
   const late = await db
     .select({ customerId: ranked.customerId, n: sql<number>`(count(*) filter (where ${ranked.late}))::int`, of: sql<number>`count(*)::int` })
     .from(ranked)
-    .where(sql`${ranked.position} <= ${RISK_OF_LAST}`)
+    .where(sql`${ranked.position} <= ${lastBookings}`)
     .groupBy(ranked.customerId);
 
   return upcoming.flatMap((b): Finding[] => {
     const history = late.find((l) => l.customerId === b.customerId);
-    if (!history || history.n < RISK_CANCELLED) return [];
+    if (!history || history.n < cancelledLate) return [];
     return [
       {
         type: 'CANCELLATION_RISK',
@@ -209,9 +194,9 @@ async function likelyCancellations(db: Database, owner: Owner, now: string, wind
       },
     ];
   });
-}
+};
 
-async function lapsedRegulars(db: Database, owner: Owner, today: string): Promise<Finding[]> {
+const lapsedRegulars: Detector<'lapsedRegular'> = async ({ db, owner, today }, { absentDays, goneAfterDays, bookings: regularBookings, withinWeeks }) => {
   const played = and(eq(bookings.facilityId, owner.facilityId), sql`${bookings.status} <> 'CANCELLED'`);
   const last = sql<string>`max(${bookings.startAt})`;
   const gone = db
@@ -219,7 +204,7 @@ async function lapsedRegulars(db: Database, owner: Owner, today: string): Promis
     .from(bookings)
     .where(played)
     .groupBy(bookings.customerId)
-    .having(sql`${last} < ${addDays(today, -LAPSED_AFTER_DAYS + 1)} and ${last} >= ${addDays(today, -LAPSED_UNTIL_DAYS)}`)
+    .having(sql`${last} < ${addDays(today, -absentDays + 1)} and ${last} >= ${addDays(today, -goneAfterDays)}`)
     .as('gone');
   const rows = await db
     .select({
@@ -232,29 +217,47 @@ async function lapsedRegulars(db: Database, owner: Owner, today: string): Promis
     })
     .from(gone)
     .innerJoin(customers, and(eq(customers.id, gone.customerId), eq(customers.status, 'ACTIVE')))
-    .innerJoin(bookings, and(eq(bookings.customerId, gone.customerId), played, sql`${bookings.startAt} >= ${gone.lastAt} - make_interval(weeks => ${REGULAR_WEEKS})`))
+    .innerJoin(bookings, and(eq(bookings.customerId, gone.customerId), played, sql`${bookings.startAt} >= ${gone.lastAt} - make_interval(weeks => ${withinWeeks}::int)`))
     .groupBy(customers.id, gone.lastAt)
-    .having(sql`count(*) >= ${REGULAR_BOOKINGS}`);
+    .having(sql`count(*) >= ${regularBookings}`);
 
   return rows.map(({ customerId, name, lastOn, games, average, usualCourt }) => ({
     type: 'REPEAT_CUSTOMER',
     // With the date, so it can be raised again if they come back and lapse once more.
     subject: `customer:${customerId}:${lastOn}`,
     title: `${name} has not booked in ${Math.floor(daysBetween(lastOn, today) / 7)} weeks`,
-    description: `They played ${games} times in the ${REGULAR_WEEKS} weeks before their last game on ${lastOn}.`,
+    description: `They played ${games} times in the ${withinWeeks} weeks before their last game on ${lastOn}.`,
     customerId,
     courtId: usualCourt,
     recommendedAction: { type: 'CONTACT' },
-    // One game a week for the next four weeks.
-    potentialRevenue: round2(average * 4),
+    // As if they came back for one game a week.
+    potentialRevenue: round2(average * ESTIMATE_WEEKS),
   }));
+};
+
+const DETECTORS: { [Kind in RuleKind]: Detector<Kind> } = {
+  quietCourt: quietCourts,
+  fullEvenings,
+  unpaidBalance: unpaidBalances,
+  lateCancellation: likelyCancellations,
+  lapsedRegular: lapsedRegulars,
+};
+
+/** What one kind finds, the most valuable first. Nothing if it is switched off. */
+async function run<Kind extends RuleKind>(kind: Kind, facts: Facts, rules: Rules) {
+  const rule = rules[kind];
+  if (!rule) return [];
+  const found = await DETECTORS[kind](facts, rule.settings);
+  const most = found.sort((a, b) => b.potentialRevenue - a.potentialRevenue).slice(0, rule.mostAtOnce);
+  return most.map((finding) => ({ finding, raiseAgainAfterDays: rule.raiseAgainAfterDays }));
 }
 
-/** Everything found today, the most valuable first within each kind. */
-export async function detect(db: Database, owner: Owner): Promise<Finding[]> {
+/** Everything the rules find at one facility today. Rules are passed in, so facilities could have their own later. */
+export async function detect(db: Database, owner: Owner, rules: Rules) {
   const now = nowIn(owner.timezone);
   const today = dateOf(now);
-  const since = addDays(today, -7 * FULL_WEEKDAYS_IN_A_ROW);
+  const weeksBack = Math.max(rules.quietCourt?.settings.weeks ?? 0, rules.fullEvenings?.settings.weekdaysInARow ?? 0, rules.fullEvenings?.settings.weekendsInARow ?? 0);
+  const since = addDays(today, -7 * weeksBack);
 
   const [facility, hours, courtList, recent] = await Promise.all([
     findFacility(db, owner.facilityId),
@@ -268,15 +271,18 @@ export async function detect(db: Database, owner: Owner): Promise<Finding[]> {
       .from(bookings)
       .where(and(eq(bookings.facilityId, owner.facilityId), sql`${bookings.status} <> 'CANCELLED'`, gte(bookings.startAt, since), lt(bookings.startAt, today))),
   ]);
-  const activeCourts = courtList.map((c) => ({ ...c, createdOn: dateOf(c.createdAt) }));
-  const games = recent.map((b) => ({ courtId: b.courtId, date: dateOf(b.startAt), start: minutesOf(clockOf(b.startAt)), end: minutesOf(clockOf(b.endAt)), total: b.total }));
+  const facts: Facts = {
+    db,
+    owner,
+    now,
+    today,
+    cancellationWindowHours: facility.cancellationWindowHours,
+    hours,
+    courts: courtList.map((c) => ({ ...c, createdOn: dateOf(c.createdAt) })),
+    games: recent.map((b) => ({ courtId: b.courtId, date: dateOf(b.startAt), start: minutesOf(clockOf(b.startAt)), end: minutesOf(clockOf(b.endAt)), total: b.total })),
+  };
 
-  const kinds = [
-    quietCourts(today, activeCourts, games, hours),
-    fullEvenings(today, activeCourts, games, hours),
-    await unpaidBalances(db, owner, today),
-    await likelyCancellations(db, owner, now, facility.cancellationWindowHours),
-    await lapsedRegulars(db, owner, today),
-  ];
-  return kinds.flatMap((found) => found.sort((a, b) => b.potentialRevenue - a.potentialRevenue).slice(0, MOST_PER_TYPE));
+  const all = [];
+  for (const kind of Object.keys(DETECTORS) as RuleKind[]) all.push(...(await run(kind, facts, rules)));
+  return all;
 }

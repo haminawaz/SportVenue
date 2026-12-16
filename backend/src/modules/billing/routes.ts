@@ -6,7 +6,10 @@ import { courts, invoices, subscriptions } from '../../db/schema/index.ts';
 import { notFound } from '../../http/errors.ts';
 import { ownerOf } from '../../http/owner.ts';
 
-/** The plan, its use and its invoices. The app only shows these: there is nothing to change, so there is no service. */
+/**
+ * The facility's terms, their use and its invoices, as they are in the database
+ * now. The app only shows these: there is nothing to change, so there is no service.
+ */
 export function billingRoutes({ db }: { db: Database }) {
   const router = Router();
 
@@ -27,10 +30,10 @@ export function billingRoutes({ db }: { db: Database }) {
     res.json({
       plan: plan.plan,
       status: plan.status,
-      price: plan.price,
       currency: plan.currency,
       interval: plan.interval,
-      renewsOn: plan.renewsOn,
+      // Until somebody approved the plan, its price and dates are placeholders, so the owner does not see them.
+      ...(plan.termsFixedAt && { price: plan.price, renewsOn: plan.renewsOn }),
       courtsLimit: plan.courtsLimit,
       courtsUsed: used!.n,
       ...(cardBrand && { paymentMethod: { brand: cardBrand, last4: cardLast4, expires: cardExpires } }),
