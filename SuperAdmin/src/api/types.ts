@@ -18,8 +18,25 @@ export type OwnerRow = Account & {
   renewsOn: string | null;
   lastDay: string | null;
   requestedAt: string | null;
-  /** Null with a `requestedAt`: they asked for the plan they have. */
+  /** Null with a `requestedAt`: they asked to renew the plan they have. */
   requestedPlan: string | null;
+};
+
+/** What an owner asked for. The plan and its dates are those of today, also once it is answered. */
+export type RenewalRequest = {
+  id: string;
+  owner: Pick<Account, 'id' | 'name' | 'email' | 'status'>;
+  facilityName: string;
+  phase: Phase;
+  ended: boolean;
+  plan: string | null;
+  renewsOn: string | null;
+  lastDay: string | null;
+  /** Null in an open request: to renew the plan they have. */
+  requestedPlan: string | null;
+  requestedBy: string;
+  requestedAt: string;
+  answeredAt: string | null;
 };
 
 export type Price = { price: number; currency: string; interval: 'MONTH' | 'YEAR'; intervalCount: number };
@@ -57,6 +74,7 @@ export type Owner = Account & {
   };
   courtsUsed: number;
   subscription: Subscription | null;
+  /** Open only. Without a plan: to renew the one they have. */
   request: { plan: string | null; planId: string | null; at: string; by: string } | null;
 };
 

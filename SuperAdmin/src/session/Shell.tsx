@@ -1,6 +1,6 @@
 'use client';
 
-import { ClockCounterClockwise, CreditCard, GearSix, House, Lightbulb, List, SignOut, Stack, UserCheck, UsersThree, X, type Icon } from '@phosphor-icons/react';
+import { ArrowsClockwise, ClockCounterClockwise, CreditCard, GearSix, House, Lightbulb, List, SignOut, Stack, UserCheck, UsersThree, X, type Icon } from '@phosphor-icons/react';
 import { useMutation } from '@tanstack/react-query';
 import clsx from 'clsx';
 import Image from 'next/image';
@@ -19,7 +19,8 @@ const NAV: { href: string; label: string; icon: Icon; waiting?: 'owners' | 'requ
   { href: '/', label: 'Dashboard', icon: House },
   { href: '/owners', label: 'Owners', icon: UsersThree },
   { href: '/approvals', label: 'Approvals', icon: UserCheck, waiting: 'owners' },
-  { href: '/subscriptions', label: 'Subscriptions', icon: CreditCard, waiting: 'requests' },
+  { href: '/subscriptions', label: 'Subscriptions', icon: CreditCard },
+  { href: '/renewal-requests', label: 'Renewal Requests', icon: ArrowsClockwise, waiting: 'requests' },
   { href: '/plans', label: 'Plans', icon: Stack },
   { href: '/opportunity-settings', label: 'Opportunity Settings', icon: Lightbulb },
   { href: '/audit-log', label: 'Audit Logs', icon: ClockCounterClockwise },

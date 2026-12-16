@@ -20,7 +20,9 @@ test('the dashboard shows the numbers of the server, each with the list behind i
     ['Rejected', '1', '/owners?status=REJECTED'],
   ]);
   expect(screen.getByRole('link', { name: /In grace period/ })).toHaveAttribute('href', '/subscriptions?phase=GRACE');
-  expect(screen.getByRole('link', { name: '1 request to renew or change plan' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '1 request to renew or change plan' })).toHaveAttribute('href', '/renewal-requests');
+  // What "inactive" is called here, and that it is about the account.
+  expect(owners.getByRole('link', { name: /Suspended/ })).toHaveTextContent('Inactive: cannot sign in');
   expect(screen.queryByText(/not approved, so nobody/)).not.toBeInTheDocument();
 });
 
@@ -37,6 +39,8 @@ describe('the list of owners', () => {
     expect(window.location.search).toContain('q=river');
     await user.selectOptions(screen.getByLabelText('Approval'), 'Rejected');
     await waitFor(() => expect(api.last('/owners')!.query).toMatchObject({ q: 'river', approval: 'REJECTED', status: 'ACTIVE' }));
+
+    expect(within(screen.getByLabelText('Account status')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All', 'Waiting for approval', 'Active', 'Suspended (inactive)', 'Rejected']);
 
     await user.click(await button('Clear filters'));
     await waitFor(() => expect(api.last('/owners')!.query).toEqual({ limit: '25', cursor: '0' }));
@@ -65,7 +69,7 @@ describe('the list of owners', () => {
     await user.click(await button('Next'));
     expect(await screen.findByText('51–60 of 60 results')).toBeInTheDocument();
     expect(await button('Next')).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText('Account status'), 'Suspended');
+    await user.selectOptions(screen.getByLabelText('Account status'), 'Suspended (inactive)');
     await waitFor(() => expect(api.last('/owners')!.query).toMatchObject({ status: 'DISABLED', cursor: '0' }));
   });
 

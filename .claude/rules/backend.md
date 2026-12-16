@@ -17,9 +17,9 @@ paths:
 
 # Backend, security and data rules
 
-**The API server is in `backend/` and covers everything the web app does.** Both apps are clients of it (`src/api/client.ts`); the mobile app cannot sign in to it yet. The web app uses the mock server in `WebApp/src/dev/mockServer/` unless `NEXT_PUBLIC_API_URL` is set and `NEXT_PUBLIC_USE_MOCKS` is `0`. `backend/docs/architecture.md` explains the design.
+**The API server is in `backend/` and covers everything the web app and the Super Admin panel do.** `WebApp/`, `SuperAdmin/` and `MobileApp/` are clients of it (`src/api/client.ts`); the mobile app cannot sign in to it yet. The web app uses the mock server in `WebApp/src/dev/mockServer/` unless `NEXT_PUBLIC_API_URL` is set and `NEXT_PUBLIC_USE_MOCKS` is `0`. `backend/docs/architecture.md` explains the design.
 
-Server-side items below (database, password hashing, CORS, rate limiting, CSRF, email sending, data retention) apply to `backend/`, and to any route handlers, `proxy.ts` or server actions. When auditing a feature the backend does not have, such as online payments or the Super Admin panel, mark them NOT APPLICABLE. Never invent backend services. The client-side items always apply.
+Server-side items below (database, password hashing, CORS, rate limiting, CSRF, email sending, data retention) apply to `backend/`, and to any route handlers, `proxy.ts` or server actions. When auditing a feature the backend does not have, such as online payments, mark them NOT APPLICABLE. Never invent backend services. The client-side items always apply.
 
 ## Secrets and environment variables
 
@@ -41,6 +41,19 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 - Enforce role-based access control on the server for admin routes, APIs and sensitive resources. Client-side route guards are UX only.
 - Users must never reach another user's or another venue's data (no IDOR). Test cross-user access explicitly.
 - In `backend/`, every query takes the facility from the session (`ownerOf(req)`), never from the request. A new route with an id must be added to `backend/test/isolation.test.ts`, which fails until it is.
+
+## Super Admin
+
+`/api/admin` (`backend/src/modules/admin`) is for the one Super Admin. It is closed in itself: it is mounted before the routes for owners, and no request that comes in there goes on to them.
+
+- **One account, made only by the seed.** No endpoint creates, invites or lists administrators. The database allows one row in `super_admin`, and a trigger stops the server's own role from adding, removing or renaming it. Don't weaken either.
+- **Nothing is shared with the sign-in of owners**: another allowed site (`ADMIN_ORIGIN`, never the same as `WEB_ORIGIN`), cookie (`sportvenue_admin_session`), table (`super_admin_sessions`), guard (`http/adminSession.ts`) and rate limits. Neither session opens anything of the other.
+- A new route goes below the guard in `modules/admin/routes.ts`. The tests read the routes from the app: without a session, and with the session of an owner, each has to answer `401`.
+- **Every action that changes something writes one entry to `admin_audit_log` in the same transaction**, with `record()`. `test/admin-plans.test.ts` fails until a new action is added to its list. Entries are never changed or deleted, and owners never see them.
+- **An answer is about what was on the screen.** Changes of terms send back the `version` of the terms, and renewing or giving a plan also the time of the open request. If either has changed, the server refuses with `409`.
+- Never select customers, bookings, payments, cards, password hashes or owners' sessions in this module, and never return or log a password, a hash or a token.
+- Changing the password needs the current one, ends every other session and gives this browser a new one.
+- **There is no second factor.** In production, let only a VPN or known addresses reach the panel. Don't add another way to sign in unasked.
 
 ## Input and API security
 
@@ -67,9 +80,9 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 
 ## Plans and business settings
 
-- Plans, prices, trial lengths, limits and opportunity rules are rows in PostgreSQL (`plans`, `opportunity_rules`), managed by a future Super Admin panel. Never put such a value in code, in config or in an app. The demo in `WebApp/src/dev/mockServer/` is the only exception.
+- Plans, prices, trial lengths, limits and opportunity rules are rows in PostgreSQL (`plans`, `opportunity_rules`), managed in the Super Admin panel. Never put such a value in code, in config or in an app. The demo in `WebApp/src/dev/mockServer/` is the only exception.
 - `approved = false` marks a placeholder. Never show its price to an owner, and never describe it as a decision.
-- A facility's own terms are in `subscriptions`. Once `terms_fixed_at` is set, only an explicit, authorized change to that row may alter them. Editing or switching off a plan must not.
+- A facility's own terms are in `subscriptions`. Once `terms_fixed_at` is set, only an explicit change by the Super Admin, in the panel or with a command, may alter them. Editing or switching off a plan must not.
 - Nothing charges a card. Never add real charging without explicit authorization.
 
 ## Logging and monitoring
@@ -112,5 +125,6 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 ## Architecture and docs
 
 - Config and secrets live in environment variables, never hard-coded.
+- Keep secrets of the seed (`SUPER_ADMIN_PASSWORD`) out of the server's environment and out of every file that is committed.
 - Document project setup, env vars (names and purpose, never values), API usage and important business logic.
 - Use established security libraries. Before broad config changes or disabling a security control, understand the impact. Keep a rollback path for risky changes.

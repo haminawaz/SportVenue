@@ -3,7 +3,7 @@ import { keepPreviousData, MutationCache, QueryCache, QueryClient, useMutation, 
 import { useToast } from '@/ui/Toast';
 
 import { ApiError, messageOf, request } from './client';
-import type { AuditEntry, Dashboard, HistoryEntry, Me, Owner, OwnerRow, Page, Plan, Rule } from './types';
+import type { AuditEntry, Dashboard, HistoryEntry, Me, Owner, OwnerRow, Page, Plan, RenewalRequest, Rule } from './types';
 
 const ME = ['me'];
 
@@ -47,6 +47,7 @@ const useRead = <T>(path: string, query: Query = {}, enabled = true) =>
 
 export const useDashboard = () => useRead<Dashboard>('/dashboard');
 export const useOwners = (query: Query) => useRead<Page<OwnerRow>>('/owners', query);
+export const useRenewalRequests = (query: Query) => useRead<Page<RenewalRequest>>('/renewal-requests', query);
 export const usePlans = () => useRead<Plan[]>('/plans');
 export const useRules = () => useRead<Rule[]>('/opportunity-rules');
 export const useAudit = (query: Query) => useRead<Page<AuditEntry>>('/audit', query);

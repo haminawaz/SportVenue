@@ -15,18 +15,15 @@ import { OwnerActions } from './OwnerActions';
 const SIZE = 25;
 export const pageOf = (filters: Filters, size: number) => ({ limit: size, cursor: (filters.page - 1) * size });
 
-const name: Column<OwnerRow> = {
-  label: 'Owner',
-  head: true,
-  cell: (owner) => (
-    <>
-      <TextLink href={`/owners/${owner.id}`} className="t-text-strong">
-        {owner.name}
-      </TextLink>
-      <span className="t-small block font-normal break-all text-text-muted">{owner.email}</span>
-    </>
-  ),
-};
+export const ownerName = ({ id, name, email }: Pick<OwnerRow, 'id' | 'name' | 'email'>) => (
+  <>
+    <TextLink href={`/owners/${id}`} className="t-text-strong">
+      {name}
+    </TextLink>
+    <span className="t-small block font-normal break-all text-text-muted">{email}</span>
+  </>
+);
+const name: Column<OwnerRow> = { label: 'Owner', head: true, cell: ownerName };
 const facility: Column<OwnerRow> = {
   label: 'Facility',
   cell: (owner) => (
@@ -51,11 +48,11 @@ export function Owners() {
     ...pageOf(filters, SIZE),
   });
   return (
-    <Page title="Owners" about="Everyone who signed up for SportVenue, with the facility they run.">
+    <Page title="Owners" about="Everyone who signed up for SportVenue. An active owner can sign in. A suspended owner is inactive and cannot, until you reactivate them. The subscription is separate: neither one changes the other.">
       <Card>
         <FilterBar filters={filters} search="Search by name, facility, email or phone">
           <FilterSelect filters={filters} name="approval" label="Approval" all="All" options={[['PENDING', 'Waiting'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected']]} />
-          <FilterSelect filters={filters} name="status" label="Account status" all="All" options={Object.entries(OWNER_STATUS).map(([value, { label }]) => [value, label])} />
+          <FilterSelect filters={filters} name="status" label="Account status" all="All" options={Object.entries(OWNER_STATUS).map(([value, { label }]) => [value, value === 'DISABLED' ? `${label} (inactive)` : label])} />
           <FilterDate filters={filters} name="from" label="Registered from" />
           <FilterDate filters={filters} name="to" label="Registered until" />
           <FilterSelect filters={filters} name="sort" label="Order" all="Newest first" options={[['oldest', 'Oldest first'], ['name', 'By name']]} />
@@ -74,7 +71,7 @@ export function Owners() {
                   columns={[
                     name,
                     facility,
-                    { label: 'Status', cell: ({ status }) => <Badge {...OWNER_STATUS[status]} /> },
+                    { label: 'Account status', cell: ({ status }) => <Badge {...OWNER_STATUS[status]} /> },
                     { label: 'Subscription', cell: ({ phase, plan }) => (phase === 'NONE' ? <span className="text-text-muted">No plan</span> : `${plan}: ${PHASE[phase].label.toLowerCase()}`) },
                     registered,
                   ]}

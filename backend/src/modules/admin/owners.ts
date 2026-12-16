@@ -41,11 +41,11 @@ export type OwnerFilters = {
 };
 
 const openRequest = and(eq(planRequests.facilityId, facilities.id), isNull(planRequests.handledAt));
-const fullName = sql<string>`btrim(${users.firstName} || ' ' || ${users.lastName})`;
+export const fullName = sql<string>`btrim(${users.firstName} || ' ' || ${users.lastName})`;
 /** Null without a plan. A row from before plans had to be approved counts as none. */
 const ifPlan = <T>(value: SQL | typeof subscriptions.plan) => sql<T | null>`case when ${subscriptions.termsFixedAt} is not null then ${value} end`;
 
-const account = {
+export const account = {
   id: users.id,
   name: fullName,
   email: users.email,
@@ -54,13 +54,22 @@ const account = {
   registeredAt: users.createdAt,
 };
 
-const planNow = {
+export const planNow = {
   phase,
   ended: hasEnded,
   plan: ifPlan<string>(subscriptions.plan),
   renewsOn: ifPlan<string>(sql`${subscriptions.renewsOn}::text`),
   lastDay: ifPlan<string>(lastDay),
 };
+
+/**
+ * The plan somebody asked for. Null when it is the one they have: "Ask to renew"
+ * in the web app sends the id of that plan if it is still on offer, and none if
+ * it is not, and both mean the same.
+ */
+const ifOther = <T>(value: SQL | typeof plans.name | typeof planRequests.planId) =>
+  sql<T | null>`case when ${subscriptions.termsFixedAt} is null or ${planRequests.planId} is distinct from ${subscriptions.planId} then ${value} end`;
+export const requestedPlan = ifOther<string>(plans.name);
 
 export async function listOwners(db: Database, { q, status, approval, from, to, phase: wanted, planId, requested, sort }: OwnerFilters, page: PageRequest) {
   const where = and(
@@ -82,7 +91,7 @@ export async function listOwners(db: Database, { q, status, approval, from, to, 
   };
   const [items, [total]] = await Promise.all([
     db
-      .select({ ...account, facilityName: facilities.name, city: facilities.city, ...planNow, requestedAt: planRequests.requestedAt, requestedPlan: plans.name })
+      .select({ ...account, facilityName: facilities.name, city: facilities.city, ...planNow, requestedAt: planRequests.requestedAt, requestedPlan })
       .from(users)
       .innerJoin(facilities, eq(facilities.id, users.facilityId))
       .leftJoin(subscriptions, eq(subscriptions.facilityId, users.facilityId))
@@ -132,7 +141,7 @@ export async function findOwner(db: Database, id: string) {
         /** Comes back with a change, to be sure that it is about what was on the screen. */
         version: subscriptions.updatedAt,
       },
-      request: { plan: plans.name, planId: planRequests.planId, at: planRequests.requestedAt, by: planRequests.requestedBy },
+      request: { plan: requestedPlan, planId: ifOther<string>(planRequests.planId), at: planRequests.requestedAt, by: planRequests.requestedBy },
     })
     .from(users)
     .innerJoin(facilities, eq(facilities.id, users.facilityId))

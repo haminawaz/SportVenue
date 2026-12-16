@@ -2,7 +2,7 @@
 
 import { useAudit } from '@/api/queries';
 import type { AuditEntry } from '@/api/types';
-import { formatMoment, plural, startOfDay } from '@/lib/format';
+import { formatDate, formatMoment, plural, startOfDay } from '@/lib/format';
 import { changesOf } from '@/lib/changes';
 import { ACTIONS, RULES } from '@/lib/labels';
 import { TextLink } from '@/ui/Button';
@@ -79,8 +79,14 @@ function Target({ entry: { targetType, targetId, target } }: { entry: AuditEntry
 function Details({ entry }: { entry: AuditEntry }) {
   const changes = changesOf(entry);
   const reason = typeof entry.details?.reason === 'string' ? entry.details.reason : null;
+  const request = entry.details?.request as { plan: string | null; at: string } | undefined;
   return (
     <>
+      {request && (
+        <p>
+          Answers the request {request.plan ? `for ${request.plan}` : 'to renew'} of {formatDate(request.at)}
+        </p>
+      )}
       {reason && <p className="break-words">Reason: {reason}</p>}
       {changes.length > 0 && (
         <details>
@@ -104,7 +110,7 @@ function Details({ entry }: { entry: AuditEntry }) {
           </dl>
         </details>
       )}
-      {!reason && changes.length === 0 && <span className="text-text-muted">None</span>}
+      {!reason && !request && changes.length === 0 && <span className="text-text-muted">None</span>}
     </>
   );
 }

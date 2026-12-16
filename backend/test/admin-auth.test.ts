@@ -125,6 +125,21 @@ describe('who gets in', () => {
     for (const cookie of [`${COOKIE}=${admin.cookie}`, `${ADMIN_COOKIE}=${admin.cookie}`]) expect((await t.send({ url: '/api/me', headers: { origin: ORIGIN, cookie } })).status).toBe(401);
   });
 
+  test('the session of the Super Admin opens nothing of an owner: no facility, no customer, no booking', async () => {
+    await createVerifiedOwner(t, 'jo@riverside.example');
+    const admin = await asAdmin(t);
+    const routes = t.routes.filter((r) => !/\/api\/auth\/|\/health|\/api\/leads/.test(r));
+    expect(routes.length).toBeGreaterThan(50);
+    for (const route of routes) {
+      const [method, path] = route.split(' ') as [string, string];
+      const url = path.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');
+      const payload = method === 'GET' ? undefined : {};
+      for (const name of [COOKIE, ADMIN_COOKIE]) expect([route, name, (await t.send({ method, url, payload, headers: { origin: ORIGIN, cookie: `${name}=${admin.cookie}` } })).status]).toEqual([route, name, 401]);
+      // From the panel's own site, a change is refused before anything else is looked at.
+      if (method !== 'GET') expect([route, (await t.send({ method, url, payload, headers: { origin: ADMIN_ORIGIN, cookie: `${COOKIE}=${admin.cookie}` } })).status]).toEqual([route, 403]);
+    }
+  });
+
   test('each part of the API trusts only its own site', async () => {
     const admin = await asAdmin(t);
     const cookie = `${ADMIN_COOKIE}=${admin.cookie}`;

@@ -24,7 +24,7 @@ export function Dashboard() {
                 { label: 'Pending', value: owners.pending, href: '/approvals', about: 'Waiting for approval' },
                 { label: 'Approved', value: owners.approved, href: '/owners?approval=APPROVED', about: 'Active and suspended' },
                 { label: 'Active', value: owners.active, href: '/owners?status=ACTIVE', about: 'Can sign in' },
-                { label: 'Suspended', value: owners.suspended, href: '/owners?status=DISABLED', about: 'Locked out for now' },
+                { label: 'Suspended', value: owners.suspended, href: '/owners?status=DISABLED', about: 'Inactive: cannot sign in' },
                 { label: 'Rejected', value: owners.rejected, href: '/owners?status=REJECTED', about: 'Were not let in' },
               ]}
             />
@@ -50,7 +50,7 @@ export function Dashboard() {
 function Waiting({ owners, waiting }: Pick<Numbers, 'owners' | 'waiting'>) {
   const items = [
     { n: owners.pending, text: `${plural(owners.pending, 'owner')} waiting for approval`, href: '/approvals' },
-    { n: waiting.planRequests, text: `${plural(waiting.planRequests, 'request')} to renew or change plan`, href: '/subscriptions?requested=true' },
+    { n: waiting.planRequests, text: `${plural(waiting.planRequests, 'request')} to renew or change plan`, href: '/renewal-requests' },
     { n: waiting.unapprovedPlans, text: `${plural(waiting.unapprovedPlans, 'plan')} not approved, so nobody can get ${waiting.unapprovedPlans === 1 ? 'it' : 'them'}`, href: '/plans' },
   ].filter((item) => item.n > 0);
   return (

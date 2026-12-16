@@ -16,6 +16,7 @@ import { ACTIONS, listAudit } from './audit.ts';
 import type { AdminAuth } from './auth.ts';
 import { APPROVALS, dashboard, findOwner, listOwners, type Approval, type OwnersAdmin } from './owners.ts';
 import { listPlans, planBody, type PlansAdmin } from './plans.ts';
+import { listRequests, REQUEST_STATUSES } from './requests.ts';
 import { listRules, ruleBody, saveRule } from './rules.ts';
 import { subscriptionHistory, type SubscriptionsAdmin } from './subscriptions.ts';
 
@@ -41,6 +42,8 @@ const ownersQuery = z.object({
   sort: z.enum(['newest', 'oldest', 'name', 'ends']).catch('newest').default('newest'),
 });
 
+const requestsQuery = z.object({ q: text, status: z.enum(REQUEST_STATUSES, 'Choose a status.').default('OPEN') });
+
 const auditQuery = z.object({ q: text, action: z.enum(ACTIONS, 'Choose an action.').optional(), targetId: z.uuid('Choose an owner.').optional(), from: moment, to: moment });
 
 const signInBody = z.object({ email, password: z.string('Enter your password.').min(1, 'Enter your password.') });
@@ -57,7 +60,9 @@ const version = z.iso
   .datetime('Reload and try again.')
   .nullable()
   .transform((v) => (v ? new Date(v) : null));
-const assignBody = z.object({ version, planId: z.uuid('Choose a plan.'), as: z.enum(['TRIALING', 'ACTIVE'], 'Choose a trial or a paid plan.') });
+/** Both say what was on the screen: renewing or giving a plan also answers the open request. */
+const renewBody = z.object({ version, requestedAt: version });
+const assignBody = renewBody.extend({ planId: z.uuid('Choose a plan.'), as: z.enum(['TRIALING', 'ACTIVE'], 'Choose a trial or a paid plan.') });
 const activeBody = z.object({ active: z.boolean().default(true) });
 const signUpPlanBody = z.object({ planId: z.uuid('Choose a plan.').nullable() });
 
@@ -124,11 +129,15 @@ export function adminRoutes({ db, auth, cookie, owners, subscriptions, plans }: 
     res.json(await subscriptions.assign(adminOf(req), idParam(req, 'Owner'), parse(assignBody, req.body)));
   });
   router.post('/owners/:id/subscription/renew', async (req, res) => {
-    res.json(await subscriptions.renew(adminOf(req), idParam(req, 'Owner'), parse(z.object({ version }), req.body).version));
+    res.json(await subscriptions.renew(adminOf(req), idParam(req, 'Owner'), parse(renewBody, req.body)));
   });
   router.post('/owners/:id/subscription/cancel', async (req, res) => {
     const input = parse(z.object({ version, reason }), req.body);
     res.json(await subscriptions.cancel(adminOf(req), idParam(req, 'Owner'), input.version, input.reason));
+  });
+
+  router.get('/renewal-requests', async (req, res) => {
+    res.json(await listRequests(db, parse(requestsQuery, req.query), parse(pageQuery(25), req.query)));
   });
 
   router.get('/plans', async (_req, res) => {

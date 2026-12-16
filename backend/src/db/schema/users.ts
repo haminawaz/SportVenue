@@ -7,7 +7,10 @@ import { facilities } from './facilities.ts';
 export const userRole = pgEnum('user_role', ['OWNER']);
 /**
  * PENDING: signed up and waiting for approval. They have no password yet.
- * REJECTED: was not approved. DISABLED: was approved, and is suspended now.
+ * ACTIVE: approved, and can sign in. DISABLED: was approved, and is switched off
+ * by the Super Admin: the panel calls it "Suspended", and it is what "inactive"
+ * means here. REJECTED: was not approved. This is about the account only. What a
+ * facility pays for is in `subscriptions`, and neither changes the other.
  */
 export const userStatus = pgEnum('user_status', ['PENDING', 'ACTIVE', 'DISABLED', 'REJECTED']);
 

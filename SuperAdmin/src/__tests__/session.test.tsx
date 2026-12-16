@@ -38,8 +38,8 @@ describe('pages of the panel', () => {
     fakeApi({});
     show(<Shell>Content</Shell>, '/owners/some-id');
     expect(await screen.findByRole('link', { name: 'Approvals 2 waiting' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Subscriptions 1 waiting' })).toBeInTheDocument();
-    const names = ['Dashboard', 'Owners', 'Approvals', 'Subscriptions', 'Plans', 'Opportunity Settings', 'Audit Logs', 'Account Settings'];
+    expect(screen.getByRole('link', { name: 'Renewal Requests 1 waiting' })).toBeInTheDocument();
+    const names = ['Dashboard', 'Owners', 'Approvals', 'Subscriptions', 'Renewal Requests', 'Plans', 'Opportunity Settings', 'Audit Logs', 'Account Settings'];
     expect(screen.getAllByRole('link').slice(1).map((l, i) => l.textContent!.startsWith(names[i]!))).toEqual(names.map(() => true));
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Owners');
   });

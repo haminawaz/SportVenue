@@ -1,23 +1,46 @@
 # SportVenue
 
-Monorepo with two client apps and their API for court venues (padel, tennis, futsal, squash): bookings, payments, customers, pricing.
+Monorepo with two client apps for owners of court venues (padel, tennis, futsal, squash), a panel for whoever runs SportVenue, and one API for all of them: bookings, payments, customers, pricing, subscriptions.
 
 | App | Stack | Verify with |
 | --- | --- | --- |
 | `WebApp/` | Next.js 16 (App Router), React 19, Tailwind 4, TanStack Query, Vitest | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 | `MobileApp/` | Expo SDK 57, Expo Router (`src/app/`), React Native, TanStack Query, Jest | `npm run lint`, `npm run typecheck`, `npm test`, `npx expo-doctor` |
+| `SuperAdmin/` | The same as `WebApp/`, as a separate app on port 3001 | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (needs `NEXT_PUBLIC_API_URL`) |
 | `backend/` | Node.js, Express 5, PostgreSQL, Drizzle ORM, Vitest | `npm run lint`, `npm run typecheck`, `npm test` (needs the test database), `npm run build` |
 
-Each client app has its own `CLAUDE.md` → `AGENTS.md`. Read it before touching that app; framework versions there are newer than training data.
+`WebApp/`, `MobileApp/` and `SuperAdmin/` each have their own `CLAUDE.md` → `AGENTS.md`. Read it before touching that app; framework versions there are newer than training data.
 
-- **The backend covers everything the web app does**: accounts, facility, courts, customers, bookings, payments, pricing, analytics, opportunities, notifications, billing and the help assistant. Read `backend/docs/architecture.md` (design, rules, database) and `backend/docs/web-app-map.md` (screen → endpoint → tables) before changing an endpoint.
-- Both apps call the API through `src/api/client.ts` (`NEXT_PUBLIC_API_URL` on web). In development the web app uses the live API. The seeded mock server in `WebApp/src/dev/mockServer/` serves the unit tests and demo deployments: `WebApp/.env.production` turns it on, so a real deployment has to turn it off. When an endpoint changes, change the mock server too.
+- **The backend covers everything the web app and the Super Admin panel do**: accounts, facility, courts, customers, bookings, payments, pricing, analytics, opportunities, notifications, billing and the help assistant. Read `backend/docs/architecture.md` (design, rules, database) and `backend/docs/web-app-map.md` (screen → endpoint → tables) before changing an endpoint.
+- Every app calls the API through its own `src/api/client.ts` (`NEXT_PUBLIC_API_URL` in the Next.js apps). In development the web app uses the live API. The seeded mock server in `WebApp/src/dev/mockServer/` serves the unit tests and demo deployments: `WebApp/.env.production` turns it on, so a real deployment has to turn it off. When an endpoint for owners changes, change the mock server too. The Super Admin panel has no mock server and no demo mode.
 - The web app signs in to the live API with an `HttpOnly` cookie. The mobile app still expects an access token, which the backend does not issue yet.
-- Owners sign up with "Get started" and wait for approval. Until the Super Admin panel exists, approve them with `npm run owner:activate -- EMAIL` in `backend/`.
-- **Subscription plans, prices, trial lengths and limits are never hard-coded**, in any app. They live in PostgreSQL (`plans`, `subscriptions`) and a future Super Admin panel will manage them. The rules for opportunities are in `opportunity_rules` in the same way. Rows with `approved = false` are placeholders from the demo: never present them as commercial decisions or advice.
+- Owners sign up with "Get started" and wait for approval. The Super Admin approves them in the panel. `npm run owner:activate -- EMAIL` in `backend/` does the same without it.
+- **Subscription plans, prices, trial lengths and limits are never hard-coded**, in any app. They live in PostgreSQL (`plans`, `subscriptions`) and are managed in the Super Admin panel. The rules for opportunities are in `opportunity_rules` in the same way. Rows with `approved = false` are placeholders from the demo: never present them as commercial decisions or advice.
 - Public site details (name, description, site URL, indexable paths) live in `WebApp/src/config/site.ts`. The site URL comes from `NEXT_PUBLIC_SITE_URL` and is never hard-coded.
 - Legal pages (`/privacy`, `/terms`, `/cookies`) render `src/features/legal/content.ts`, which must stay identical in both apps. Operator details (legal name, address, contact email, governing law, providers) live in `src/config/legal.ts` in each app and are still pending: never fill them with guesses.
 - No analytics or tracking exists. Any optional tool added later must check `hasConsent('analytics')` from `src/lib/consent.ts` (both apps) before it runs, and must be listed in the Cookie Policy.
+
+## Super Admin
+
+Whoever runs SportVenue uses `SuperAdmin/`: a frontend of its own, on the same backend and database. The design is in `backend/docs/architecture.md` (section "The Super Admin"), the setup in `SuperAdmin/README.md` and `backend/README.md`.
+
+| Part | Where |
+| --- | --- |
+| Pages | `SuperAdmin/app/(panel)/`: dashboard, owners, approvals, subscriptions, renewal requests, plans, opportunity settings, audit logs, account. `app/sign-in/` is the only open one |
+| Frontend code | `SuperAdmin/src/`: `features/` (the pages), `session/` (sign-in, guard, menu), `api/`, `ui/`, `lib/` |
+| API, all under `/api/admin` | `backend/src/modules/admin/`: `auth`, `owners`, `subscriptions`, `requests`, `plans`, `rules`, `audit`, with `routes.ts` and `api.ts` |
+| Rules for terms and approval | Not there, but in `modules/billing` and `modules/auth`, shared with the commands. Never copy them |
+| Tables | `super_admin` (one row), `super_admin_sessions`, `admin_audit_log`. Everything else is shared with the owners' part |
+| Create the account | `npm run admin:seed` in `backend/`, with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` from the environment or `.env.seed`. `-- --reset-password` replaces a lost password |
+| Run it | `npm run dev` in `backend/` (its `.env` needs `ADMIN_ORIGIN=http://localhost:3001`) and in `SuperAdmin/` |
+
+- **There is exactly one Super Admin.** Never add registration, invites, a second account or a status for it.
+- **It sees owners, their facility's profile, their terms and how many courts they use. Nothing else.** Never give `modules/admin` access to customers, bookings, payments, cards, password hashes or owners' sessions, and never build a way to sign in as an owner.
+- **The account of an owner and their subscription are separate.** Changing one never changes the other.
+  - Account (`users.status`): `PENDING` (waits for approval), `ACTIVE` (can sign in), `DISABLED` (approved and switched off: the panel says "Suspended", and it is what "inactive" means here) and `REJECTED`.
+  - Subscription: worked out from `subscriptions` and today's date: on trial, trial ended, active, in grace period, expired, cancelled or no plan.
+- **Renewal requests** are what owners ask for under "Renew or change plan" (`plan_requests`, one open request for each facility). Renewing or giving a plan answers the request. Nothing is charged.
+- Demo and quote requests from the website are saved in `leads` and emailed to `OPERATOR_EMAIL`. No screen shows them yet.
 
 ## Rules
 

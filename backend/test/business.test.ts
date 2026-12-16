@@ -161,6 +161,7 @@ describe('the rules for opportunities', () => {
     const types = (await found()).map((o) => o.type);
     expect(types).toContain('OUTSTANDING_PAYMENT');
     expect(types).not.toContain('LOW_UTILIZATION');
-    expect(t.logs.join()).toMatch(/quietCourt\.belowPercent[\s\S]*belowPercnt[\s\S]*weather: the server has no such kind/);
+    // In any order: the database returns the rows in none.
+    for (const problem of ['quietCourt.belowPercent', 'belowPercnt', 'weather: the server has no such kind']) expect(t.logs.join()).toContain(problem);
   });
 });

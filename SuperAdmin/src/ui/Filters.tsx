@@ -56,7 +56,7 @@ export function useFilters(): Filters {
  */
 export function FilterBar({ filters, search, children }: { filters: Filters; search: string; children?: ReactNode }) {
   return (
-    <form key={filters.version} role="search" onSubmit={(event) => event.preventDefault()} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] items-end gap-3">
+    <form key={filters.version} role="search" onSubmit={(event) => event.preventDefault()} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] items-end gap-3">
       <SearchField label={search} filters={filters} />
       {children}
       {filters.active && (

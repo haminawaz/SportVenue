@@ -114,6 +114,11 @@ function Details({ owner, plans }: { owner: Owner; plans: Plan[] }) {
   const approved = owner.status === 'ACTIVE' || owner.status === 'DISABLED';
   const base = `/owners/${owner.id}/subscription`;
   const version = terms?.version ?? null;
+  /** Renewing and giving a plan also answer the open request, so the server wants to know which one was on the screen. */
+  const shown = { version, requestedAt: request?.at ?? null };
+  // The web app shows what the plan costs today next to "Ask to renew". Renewing keeps what was agreed.
+  const today = request && !request.plan ? plans.find((plan) => plan.id === terms?.planId && plan.active && plan.approved) : undefined;
+  const differs = terms && today && (formatPrice(today) !== formatPrice(terms) || today.courtsLimit !== terms.courtsLimit);
 
   return (
     <Page
@@ -151,6 +156,11 @@ function Details({ owner, plans }: { owner: Owner; plans: Plan[] }) {
           <p className="t-text mt-1">
             Asked by {request.by} on {formatMoment(request.at)}. Renewing or changing the plan answers it. Nothing is charged here, so check the payment first.
           </p>
+          {differs && (
+            <p className="t-text mt-2">
+              {today.name} is {formatPrice(today)} for up to {plural(today.courtsLimit, 'court')} now, and that is what the owner saw. &ldquo;Renew&rdquo; keeps the agreed terms below. &ldquo;Change plan&rdquo; gives the new ones.
+            </p>
+          )}
         </section>
       )}
       <Card title="Agreed terms" about={terms ? 'A copy made when the plan was given. Editing the plan later does not change it.' : undefined}>
@@ -158,9 +168,9 @@ function Details({ owner, plans }: { owner: Owner; plans: Plan[] }) {
       </Card>
       <History id={owner.id} />
 
-      {open === 'assign' && <AssignDialog owner={owner} plans={plans} version={version} onClose={close} />}
+      {open === 'assign' && <AssignDialog owner={owner} plans={plans} shown={shown} onClose={close} />}
       {open === 'renew' && terms && (
-        <ConfirmDialog title={`Renew ${terms.plan}?`} confirm="Renew" change={{ path: `${base}/renew`, body: { version }, done: `${facility.name} is renewed.` }} onClose={close}>
+        <ConfirmDialog title={`Renew ${terms.plan}?`} confirm="Renew" change={{ path: `${base}/renew`, body: shown, done: `${facility.name} is renewed.` }} onClose={close}>
           <p>
             Adds one period at the agreed terms, {formatPrice(terms)}. {terms.ended ? 'It had ended, so the new period starts today.' : `The new period starts on ${formatDay(terms.renewsOn)}, when this one ends.`}
           </p>
@@ -177,7 +187,7 @@ function Details({ owner, plans }: { owner: Owner; plans: Plan[] }) {
   );
 }
 
-function AssignDialog({ owner, plans, version, onClose }: { owner: Owner; plans: Plan[]; version: string | null; onClose: () => void }) {
+function AssignDialog({ owner, plans, shown, onClose }: { owner: Owner; plans: Plan[]; shown: object; onClose: () => void }) {
   const offered = plans.filter((plan) => plan.approved && plan.active);
   const wanted = [owner.request?.planId, owner.subscription?.planId].find((id) => offered.some((plan) => plan.id === id));
   const [planId, setPlanId] = useState(wanted ?? offered[0]?.id ?? '');
@@ -205,7 +215,7 @@ function AssignDialog({ owner, plans, version, onClose }: { owner: Owner; plans:
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          save.mutate({ path: `/owners/${owner.id}/subscription/assign`, body: { planId, as, version }, done: `${owner.facility.name} is on ${plan.name} now.` });
+          save.mutate({ path: `/owners/${owner.id}/subscription/assign`, body: { planId, as, ...shown }, done: `${owner.facility.name} is on ${plan.name} now.` });
         }}
       >
         <SelectField label="Plan" value={planId} onChange={(event) => setPlanId(event.target.value)} error={errors.planId}>

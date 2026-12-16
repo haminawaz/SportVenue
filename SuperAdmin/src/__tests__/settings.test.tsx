@@ -84,6 +84,12 @@ describe('the audit log', () => {
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Clear filters']);
   });
 
+  test('names the request that was answered', async () => {
+    fakeApi({ 'GET /audit': pageOf([{ ...ENTRY, action: 'SUBSCRIPTION_RENEWED', targetType: 'subscription', before: null, after: null, details: { request: { plan: null, by: 'Maria Lopez', at: '2026-12-15T18:00:00Z' } } }]) });
+    show(<AuditLog />, '/audit-log');
+    expect(await screen.findByText('Answers the request to renew of Dec 15, 2026')).toBeInTheDocument();
+  });
+
   test('compares only what is different', () => {
     const before = { enabled: true, settings: { weeks: 4, periods: { morning: { from: '08:00' } } }, renewsOn: '2026-12-31' };
     const after = { enabled: false, settings: { weeks: 4, periods: { morning: { from: '09:00' } } }, renewsOn: '2027-01-31' };

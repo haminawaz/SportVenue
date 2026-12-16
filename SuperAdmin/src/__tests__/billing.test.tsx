@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 
 import { Plans } from '@/features/Plans';
+import { RenewalRequests } from '@/features/RenewalRequests';
 import { SubscriptionDetails, Subscriptions } from '@/features/Subscriptions';
 
 import { button, CLUB, dialog, fakeApi, gone, OWNER, OWNER_ID, pageOf, Refusal, ROW, show, toast } from './support';
@@ -37,7 +38,7 @@ describe('subscriptions', () => {
     expect(box.getByText(/Adds one period/)).toHaveTextContent('$120 per month. The new period starts on Jan 10, 2027');
     await user.click(box.getByRole('button', { name: 'Renew' }));
     await toast('Riverside Padel is renewed.');
-    expect(changes()).toEqual([{ method: 'POST', path: `${BASE}/renew`, query: {}, body: { version } }]);
+    expect(changes()).toEqual([{ method: 'POST', path: `${BASE}/renew`, query: {}, body: { version, requestedAt: null } }]);
   });
 
   test('are cancelled with a reason, after saying until when everything works', async () => {
@@ -64,7 +65,7 @@ describe('subscriptions', () => {
     await user.selectOptions(box.getByLabelText('Start as'), 'Trial, 10 days');
     await user.click(box.getByRole('button', { name: 'Change plan' }));
     await gone();
-    expect(changes()).toMatchObject([{ path: `${BASE}/assign`, body: { planId: 'pro', as: 'TRIALING', version } }]);
+    expect(changes()).toMatchObject([{ path: `${BASE}/assign`, body: { planId: 'pro', as: 'TRIALING', version, requestedAt: '2026-12-15T18:00:00Z' } }]);
   });
 
   test('say when something changed in the meantime', async () => {
@@ -88,6 +89,53 @@ describe('subscriptions', () => {
     show(<SubscriptionDetails id={OWNER_ID} />);
     expect(await screen.findByText(/Approve the owner first/)).toBeInTheDocument();
     expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+});
+
+describe('renewal requests', () => {
+  const REQUEST = {
+    ...{ id: 'r1', owner: { id: OWNER_ID, name: 'Maria Lopez', email: 'maria@riverside.example', status: 'ACTIVE' }, facilityName: 'Riverside Padel', phase: 'GRACE', ended: false, plan: 'Club' },
+    ...{ renewsOn: '2026-12-10', lastDay: '2026-12-17', requestedPlan: null, requestedBy: 'Maria Lopez', requestedAt: '2026-12-15T18:00:00Z', answeredAt: null },
+  };
+
+  test('show who asks for what, what they have, until when, since when and whether it is answered', async () => {
+    const { last } = fakeApi({ 'GET /renewal-requests': pageOf([REQUEST, { ...REQUEST, id: 'r2', requestedPlan: 'Pro' }]) });
+    const user = show(<RenewalRequests />, '/renewal-requests');
+    const [, first, second] = await screen.findAllByRole('row');
+    for (const text of ['Maria Lopez', 'maria@riverside.example', 'Riverside Padel', 'Renewal', 'Club', 'In grace period', 'Dec 10, 2026', 'Works through Dec 17, 2026', 'Dec 15, 2026', 'Waiting']) expect(first).toHaveTextContent(text);
+    expect(second).toHaveTextContent('Plan Pro');
+    expect(within(first!).getByRole('link', { name: 'Review Riverside Padel' })).toHaveAttribute('href', `/subscriptions/${OWNER_ID}`);
+    expect(last('/renewal-requests')!.query).toEqual({ status: 'OPEN', limit: '25', cursor: '0' });
+
+    await user.selectOptions(screen.getByLabelText('Request status'), 'Answered');
+    await waitFor(() => expect(last('/renewal-requests')!.query).toMatchObject({ status: 'ANSWERED' }));
+  });
+
+  test('say so when none is waiting', async () => {
+    fakeApi({ 'GET /renewal-requests': pageOf([]) });
+    show(<RenewalRequests />, '/renewal-requests');
+    expect(await screen.findByText('No request is waiting')).toBeInTheDocument();
+  });
+
+  const request = { plan: null, planId: null, at: '2026-12-15T18:00:00Z', by: 'Maria Lopez' };
+  const details = (plan: object) => fakeApi({ [`GET /owners/${OWNER_ID}`]: { ...OWNER, request }, 'GET /plans': [plan], [`GET ${BASE}/history`]: pageOf([]), [`POST ${BASE}/renew`]: { emailSent: true } });
+
+  test('are answered by renewing, and the answer says which request it is for', async () => {
+    const { changes } = details(CLUB);
+    const user = show(<SubscriptionDetails id={OWNER_ID} />);
+    const box = within(await screen.findByRole('region', { name: 'Open request' }));
+    expect(box.getByRole('heading')).toHaveTextContent('Wants to renew');
+    expect(box.queryByText(/that is what the owner saw/)).not.toBeInTheDocument();
+    await user.click(await button('Renew'));
+    await user.click((await dialog()).getByRole('button', { name: 'Renew' }));
+    await gone();
+    expect(changes()).toMatchObject([{ path: `${BASE}/renew`, body: { version, requestedAt: request.at } }]);
+  });
+
+  test('warn when the plan costs something else today than what was agreed', async () => {
+    details({ ...CLUB, price: 150 });
+    show(<SubscriptionDetails id={OWNER_ID} />);
+    expect(await screen.findByText(/that is what the owner saw/)).toHaveTextContent('Club is $150 per month for up to 6 courts now');
   });
 });
 
