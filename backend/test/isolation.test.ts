@@ -43,7 +43,7 @@ afterAll(() => t.stop());
 
 /** Everything in the tables that belong to an owner, to prove nothing changed. */
 async function everything() {
-  const tables = ['facilities', 'facility_hours', 'subscriptions', 'courts', 'customers', 'customer_notes', 'bookings', 'booking_events', 'payments', 'pricing_rules', 'discounts', 'pricing_history', 'opportunities', 'notifications', 'help_chats', 'help_messages', 'users'];
+  const tables = ['facilities', 'facility_hours', 'subscriptions', 'courts', 'customers', 'customer_notes', 'bookings', 'booking_events', 'payments', 'booking_adjustments', 'customer_credits', 'credit_uses', 'plan_requests', 'pricing_rules', 'discounts', 'pricing_history', 'opportunities', 'notifications', 'help_chats', 'help_messages', 'users'];
   const contents = [];
   for (const table of tables) contents.push([table, (await t.owner.query<{ row: string }>(`select x::text as row from ${table} x order by 1`)).rows.map((r) => r.row)]);
   return contents;
@@ -64,6 +64,10 @@ const attempts = (): Record<string, object | undefined> => ({
   'PATCH /api/bookings/:booking': { notes: 'Stolen' },
   'POST /api/bookings/:booking/reschedule': slot(ids.court),
   'POST /api/bookings/:booking/cancel': { reason: 'Stolen' },
+  'POST /api/bookings/:booking/refunds': { amount: 1, method: 'CASH' },
+  'POST /api/bookings/:booking/credits': { amount: 1, agreed: true },
+  'POST /api/bookings/:booking/credit-payments': { amount: 1 },
+  'GET /api/customers/:customer/credits': undefined,
   'POST /api/bookings/:booking/status': { status: 'CONFIRMED' },
   'POST /api/bookings/:booking/payment-reminders': undefined,
   'GET /api/payments/:payment': undefined,
@@ -114,6 +118,7 @@ test("another owner's things cannot be used in one's own", async () => {
   expect(await status('/api/bookings', { ...slot(court.id), customerId: ids.customer })).toBe(404);
   expect(await status('/api/bookings', { ...slot(court.id), customerId: customer.id, discountId: ids.discount })).toBe(422);
   expect(await status('/api/bookings/quote', slot(ids.court))).toBe(404);
+  expect(await status('/api/bookings/quote', { ...slot(court.id), bookingId: ids.booking })).toBe(404);
   expect(await status('/api/bookings/quote', { ...slot(court.id), discountId: ids.discount })).toBe(422);
   expect(await status('/api/payments', { bookingId: ids.booking, amount: 1, method: 'CASH' })).toBe(404);
   expect(await status('/api/pricing/rules', { ...RULE, courtId: ids.court })).toBe(404);

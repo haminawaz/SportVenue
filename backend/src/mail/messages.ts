@@ -58,8 +58,8 @@ export const alreadyRegisteredMessage = (signInUrl: string, forgotPasswordUrl: s
   );
 
 /** News for the owner about their own facility. */
-export const ownerNotice = ({ title, body, link, settingsLink }: { title: string; body: string; link: string; settingsLink: string }) =>
-  message(title, body, `Open in SportVenue: ${link}`, `Choose which emails you get: ${settingsLink}`);
+export const ownerNotice = ({ title, body, link, settingsLink }: { title: string; body: string; link: string; settingsLink?: string }) =>
+  message(title, body, `Open in SportVenue: ${link}`, ...(settingsLink ? [`Choose which emails you get: ${settingsLink}`] : []));
 
 type PaymentReminder = { facility: { name: string; phone: string; email: string }; amount: string; reference: string; what: string };
 

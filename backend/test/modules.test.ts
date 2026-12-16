@@ -88,7 +88,14 @@ describe('courts', () => {
     expect(new Set(day.slots.map((s) => s.status))).toEqual(new Set(['CLOSED']));
   });
 
+  /** A plan with four courts. */
+  const onPlan = async () => {
+    await t.decide('update plans set approved = true');
+    await t.billing.assign(JO, 'Starter', 'ACTIVE', 'Anna Admin');
+  };
+
   test('names are unique in any case, and the plan limits how many there are', async () => {
+    await onPlan();
     await jo.post('/api/courts', COURT);
     expect((await errorsOf('POST', '/api/courts', { ...COURT, name: 'COURT 1' })).fieldErrors).toEqual({ name: 'Another court already uses this name.' });
     for (const name of ['Court 2', 'Court 3', 'Court 4']) await jo.post('/api/courts', { ...COURT, name });
@@ -96,6 +103,7 @@ describe('courts', () => {
   });
 
   test('two courts added at the same moment cannot both take the last place in the plan', async () => {
+    await onPlan();
     for (const name of ['Court 1', 'Court 2', 'Court 3']) await jo.post('/api/courts', { ...COURT, name });
     // Holding the facility makes both requests wait, so they really do meet.
     const blocker = await t.db.$client.connect();
@@ -256,11 +264,6 @@ describe('notifications, plan and help', () => {
     expect(await jo.put('/api/me/notification-preferences', { reminderLeadMinutes: 120 })).toMatchObject({ reminderLeadMinutes: 120, email: true });
     expect(await jo.put('/api/me/notification-preferences', { email: false })).toMatchObject({ reminderLeadMinutes: 120, email: false });
     expect((await errorsOf('PUT', '/api/me/notification-preferences', { reminderLeadMinutes: 45 })).status).toBe(422);
-  });
-
-  test('the plan shows its limit and use', async () => {
-    await jo.post('/api/courts', COURT);
-    expect(await jo.get('/api/billing/subscription')).toMatchObject({ plan: 'Starter', status: 'TRIALING', courtsLimit: 4, courtsUsed: 1, invoices: [] });
   });
 
   test('help chats keep questions and dates only, at most ten of them', async () => {

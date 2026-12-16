@@ -66,7 +66,27 @@ function buildQueryString(query?: Query) {
     .join('&');
 }
 
-export async function apiRequest<T>(path: string, { method = 'GET', query, body, signal }: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send<T>(path, options);
+  if (!(response instanceof Response)) return response;
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+/** A file the server makes, such as the export. In a demo there is no server, so there is no file. */
+export async function apiDownload(path: string): Promise<Blob> {
+  const response = await send<Blob>(path, {});
+  if (!(response instanceof Response)) return response;
+  try {
+    return await response.blob();
+  } catch {
+    // The connection broke, or the server stopped halfway: never half a file.
+    throw new NetworkError();
+  }
+}
+
+/** The answer of the live server, or what the demo server returns. Throws for every error. */
+async function send<T>(path: string, { method = 'GET', query, body, signal }: RequestOptions): Promise<Response | T> {
   const token = await authHooks.getAccessToken();
 
   // When USE_MOCKS is enabled (e.g. local dev, preview/demo deployment, or no backend URL),
@@ -118,7 +138,5 @@ export async function apiRequest<T>(path: string, { method = 'GET', query, body,
     }
     throw new ApiError(response.status, message, code, fieldErrors);
   }
-
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  return response;
 }

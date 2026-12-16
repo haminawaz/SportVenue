@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { CalendarBlank, Receipt, User } from '@phosphor-icons/react';
+import { CalendarBlank, Receipt, Ticket, User } from '@phosphor-icons/react';
 
 import { PAYMENT_METHOD, PAYMENT_STATUS } from '@/domain/labels';
 import { useBooking } from '@/features/bookings/api';
@@ -47,6 +47,10 @@ function PaymentBody({ paymentId }: { paymentId: string }) {
         hideRefresh
       />
       {b && b.outstanding > 0 && <Notice tone="warning" message={`${f.money(b.outstanding)} is still due on this booking.`} />}
+      {p.bookingRefundDue > 0 && <Notice tone="warning" title={`${f.money(p.bookingRefundDue)} is due back to ${p.customerName}`} message="The booking now costs less than was paid for it. This payment stays as it was received. The booking shows why, and is where you record giving the money back." />}
+      {p.bookingRefunded > 0 && <Notice message={`${f.money(p.bookingRefunded)} was given back on this booking since. This payment stays as it was received.`} />}
+      {p.bookingCredited > 0 && <Notice message={`${f.money(p.bookingCredited)} of this booking's money was kept as credit for ${p.customerName}. This payment stays as it was received.`} />}
+      {p.creditFrom && <Notice title="Paid with customer credit" message="No new money came in. The credit comes from what was paid for an earlier booking." />}
       <DetailLayout
         main={
           <Card padded={false}>
@@ -69,6 +73,19 @@ function PaymentBody({ paymentId }: { paymentId: string }) {
           <Card padded={false}>
             <CardHeader title="Related" />
             <ul className="flex flex-col p-2">
+              {p.creditFrom?.map((c) => (
+                <li key={c.bookingId}>
+                  <Link href={routes.booking(c.bookingId)} className={link}>
+                    <Ticket size={18} className="text-text-muted" aria-hidden />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <AppText variant="text-strong">Credit from {c.bookingReference}</AppText>
+                      <AppText variant="small" tone="muted">
+                        {f.money(c.amount)} of this payment
+                      </AppText>
+                    </span>
+                  </Link>
+                </li>
+              ))}
               <li>
                 <Link href={routes.booking(p.bookingId)} className={link}>
                   <CalendarBlank size={18} className="text-text-muted" aria-hidden />

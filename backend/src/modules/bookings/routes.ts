@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { idParam, ownerOf } from '../../http/owner.ts';
 import { pageQuery } from '../../http/paging.ts';
 import { parse } from '../../http/validation.ts';
-import { bookingInput, bookingPatch, bookingsQuery, cancelInput, quoteInput, slotInput, statusInput } from './schemas.ts';
+import { bookingInput, bookingPatch, bookingsQuery, cancelInput, quoteInput, refundInput, slotInput, statusInput } from './schemas.ts';
 import type { BookingService } from './service.ts';
 
 export function bookingRoutes({ bookings }: { bookings: BookingService }) {
@@ -30,6 +30,9 @@ export function bookingRoutes({ bookings }: { bookings: BookingService }) {
   });
   router.post('/api/bookings/:id/cancel', async (req, res) => {
     res.json(await bookings.cancel(ownerOf(req), idParam(req, 'Booking'), parse(cancelInput, req.body)));
+  });
+  router.post('/api/bookings/:id/refunds', async (req, res) => {
+    res.status(201).json(await bookings.refund(ownerOf(req), idParam(req, 'Booking'), parse(refundInput, req.body)));
   });
   router.post('/api/bookings/:id/status', async (req, res) => {
     res.json(await bookings.setStatus(ownerOf(req), idParam(req, 'Booking'), parse(statusInput, req.body).status));

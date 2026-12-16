@@ -7,6 +7,7 @@ import type { Owner } from '../../http/owner.ts';
 import { parse } from '../../http/validation.ts';
 import { atMinute, minutesOf, nowIn, overlaps, todayIn, weekdayOf } from '../../lib/localTime.ts';
 import { formatMoney, round2 } from '../../lib/money.ts';
+import { findTerms } from '../billing/repository.ts';
 import { findHours, lockFacility, type Hours } from '../facility/repository.ts';
 import { addNotification } from '../notifications/repository.ts';
 import { quote } from '../pricing/quote.ts';
@@ -54,7 +55,8 @@ export function createCourtService({ db }: { db: Database }) {
       inTransaction(db, async (tx) => {
         // Locked, so two courts added at once cannot both take the last place in the plan.
         await lockFacility(tx, owner.facilityId);
-        const limit = await repository.findCourtsLimit(tx, owner);
+        // Without a plan there is no limit: nobody has decided on one.
+        const limit = (await findTerms(tx, owner.facilityId))?.courtsLimit ?? Infinity;
         if ((await repository.countCourts(tx, owner)) >= limit) throw conflict(`Your plan includes ${limit} ${limit === 1 ? 'court' : 'courts'}. Upgrade to add more.`, 'PLAN_LIMIT');
         const id = await repository.insertCourt(tx, owner, input);
         await logChange(tx, owner, { subject: 'COURT_RATE', subjectName: input.name, change: `Created with a base rate of ${formatMoney(input.hourlyRate, owner.currency)} per hour` });

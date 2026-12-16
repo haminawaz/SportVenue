@@ -116,7 +116,7 @@ export type Customer = {
   lastBookingAt?: LocalDateTime;
 };
 
-export type CustomerDetail = Customer & { notes: CustomerNote[]; cancellations: number; noShows: number };
+export type CustomerDetail = Customer & { notes: CustomerNote[]; cancellations: number; noShows: number; credit: number };
 
 export type CustomerInput = {
   name: string;
@@ -129,12 +129,16 @@ export type CustomerInput = {
 /* ---------- Bookings ---------- */
 
 export type BookingStatus = 'CONFIRMED' | 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
-export type PaymentStatus = 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | 'REFUNDED';
+/**
+ * REFUND_DUE: paid more than it costs now, and neither given back nor kept as
+ * credit yet. CREDITED: everything that was paid became credit.
+ */
+export type PaymentStatus = 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | 'REFUNDED' | 'CREDITED' | 'REFUND_DUE';
 
 export type BookingEvent = {
   id: ID;
   at: LocalDateTime;
-  type: 'CREATED' | 'UPDATED' | 'RESCHEDULED' | 'CANCELLED' | 'PAYMENT' | 'REMINDER' | 'STATUS';
+  type: 'CREATED' | 'UPDATED' | 'RESCHEDULED' | 'CANCELLED' | 'PAYMENT' | 'REMINDER' | 'STATUS' | 'REFUND';
   description: string;
   actor: string;
 };
@@ -155,14 +159,34 @@ export type Booking = {
   discountAmount: number;
   discountName?: string;
   total: number;
+  /** The sum of the payments, which never change. */
   paid: number;
+  /** How much of that was given back so far. */
+  refunded: number;
+  /** How much of it the customer kept as credit instead. */
+  credited: number;
+  /** What still has to be given back or turned into credit, for example after a move to a cheaper slot. */
+  refundDue: number;
   outstanding: number;
   notes?: string;
   cancelReason?: string;
   createdAt: LocalDateTime;
 };
 
-export type BookingDetail = Booking & { history: BookingEvent[]; payments: Payment[] };
+/** Why a booking's money is not simply "paid": something became due back, a dearer slot used it, or it was given back, or kept as credit. */
+export type BookingAdjustment = {
+  id: ID;
+  kind: 'REFUND_DUE' | 'USED' | 'REFUNDED' | 'CREDITED';
+  amount: number;
+  method?: PaymentMethod;
+  description: string;
+  note?: string;
+  at: LocalDateTime;
+  recordedBy: string;
+};
+
+/** `customerCredit`: what its customer has left at this facility. */
+export type BookingDetail = Booking & { history: BookingEvent[]; payments: Payment[]; adjustments: BookingAdjustment[]; customerCredit: number };
 
 export type BookingQuote = {
   price: number;
@@ -170,10 +194,14 @@ export type BookingQuote = {
   discountName?: string;
   total: number;
   breakdown: { label: string; amount: number }[];
+  /** Only for a booking that would move here: what the customer would then be owed, or owe. */
+  refundDue?: number;
+  outstanding?: number;
 };
 
 /* ---------- Payments ---------- */
 
+/** How money changes hands. */
 export type PaymentMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'WALLET';
 
 export type Payment = {
@@ -183,10 +211,33 @@ export type Payment = {
   customerId: ID;
   customerName: string;
   amount: number;
-  method: PaymentMethod;
+  /** CREDIT: paid with the customer's own credit, so no new money came in. */
+  method: PaymentMethod | 'CREDIT';
   receivedAt: LocalDateTime;
   note?: string;
   recordedBy: string;
+  /** What has happened to the money of its booking since. The payment itself never changes. */
+  bookingRefunded: number;
+  bookingCredited: number;
+  bookingRefundDue: number;
+  /** For one payment with credit: the bookings its money was first paid for. */
+  creditFrom?: { bookingId: ID; bookingReference: string; amount: number }[];
+};
+
+/** Refunds a customer kept as credit, each with the booking it came from and what it has paid for. */
+export type CustomerCredits = {
+  balance: number;
+  credits: {
+    id: ID;
+    amount: number;
+    used: number;
+    remaining: number;
+    bookingId: ID;
+    bookingReference: string;
+    at: LocalDateTime;
+    recordedBy: string;
+    uses: { paymentId: ID; bookingId: ID; bookingReference: string; amount: number; at: LocalDateTime }[];
+  }[];
 };
 
 export type OutstandingBalance = Pick<
@@ -327,18 +378,32 @@ export type UserProfile = { id: ID; firstName: string; lastName: string; email: 
 
 /** The facility's terms. Plans, prices and limits are set by whoever runs SportVenue and come from the API: never write one in the app. */
 export type Subscription = {
-  plan: string;
-  status: 'ACTIVE' | 'TRIALING' | 'PAST_DUE' | 'CANCELLED';
-  /** Missing, like `renewsOn`, until the plan's terms are confirmed. */
+  /** NONE: nobody has given the facility a plan yet. It has no limits, and the plan's fields are missing. */
+  status: 'NONE' | 'ACTIVE' | 'TRIALING' | 'PAST_DUE' | 'CANCELLED';
+  /** The trial or the plan is over: everything can be read, but nothing new can be added. */
+  ended: boolean;
+  plan?: string;
   price?: number;
-  currency: string;
-  interval: 'MONTH' | 'YEAR';
+  currency?: string;
+  interval?: 'MONTH' | 'YEAR';
+  /** How many of those the price covers: 3 with MONTH is a quarter. */
+  intervalCount?: number;
+  /** For a trial, the first day it no longer covers. For a paid plan, the day it is due. */
   renewsOn?: CalendarDate;
-  courtsLimit: number;
+  trialDaysLeft?: number;
+  /** Paid plans only. Below 0 in the days of grace, which last through `worksUntil`. */
+  renewalDaysLeft?: number;
+  worksUntil?: CalendarDate;
+  courtsLimit?: number;
   courtsUsed: number;
+  /** The owner asked to renew, or for another plan, and nobody has decided yet. */
+  request?: { plan?: string; at: LocalDateTime };
   paymentMethod?: { brand: string; last4: string; expires: string };
   invoices: { id: ID; date: CalendarDate; amount: number; status: 'PAID' | 'OPEN' | 'FAILED' }[];
 };
+
+/** A plan an owner can ask for. */
+export type PlanOffer = { id: ID; name: string; price: number; currency: string; interval: 'MONTH' | 'YEAR'; intervalCount: number; courtsLimit: number };
 
 /* ---------- Analytics ---------- */
 

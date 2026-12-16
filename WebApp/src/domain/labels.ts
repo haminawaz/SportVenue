@@ -12,7 +12,7 @@ import {
   Info,
   Money,
   Tag,
-  Wallet,
+  Ticket, Wallet,
   WarningCircle,
   type IconProps,
 } from '@phosphor-icons/react';
@@ -44,6 +44,8 @@ export const PAYMENT_STATUS: Record<PaymentStatus, Meta> = {
   PARTIALLY_PAID: { label: 'Part paid', tone: 'warning' },
   UNPAID: { label: 'Unpaid', tone: 'danger' },
   REFUNDED: { label: 'Refunded', tone: 'neutral' },
+  CREDITED: { label: 'Kept as credit', tone: 'neutral' },
+  REFUND_DUE: { label: 'Refund due', tone: 'warning' },
 };
 
 export const COURT_STATUS: Record<CourtStatus, Meta & { description: string }> = {
@@ -52,12 +54,15 @@ export const COURT_STATUS: Record<CourtStatus, Meta & { description: string }> =
   INACTIVE: { label: 'Inactive', tone: 'neutral', description: 'Hidden from booking, history kept' },
 };
 
-export const PAYMENT_METHOD: Record<PaymentMethod, { label: string; icon: ComponentType<IconProps> }> = {
+export const PAYMENT_METHOD: Record<PaymentMethod | 'CREDIT', { label: string; icon: ComponentType<IconProps> }> = {
   CASH: { label: 'Cash', icon: Money },
   CARD: { label: 'Card', icon: CreditCard },
   BANK_TRANSFER: { label: 'Bank transfer', icon: Bank },
   WALLET: { label: 'Mobile wallet', icon: Wallet },
+  CREDIT: { label: 'Customer credit', icon: Ticket },
 };
+/** The ones an owner chooses from when money changes hands. */
+export const PAYMENT_METHODS: PaymentMethod[] = ['CASH', 'CARD', 'BANK_TRANSFER', 'WALLET'];
 
 export const OPPORTUNITY_STATUS: Record<OpportunityStatus, Meta> = {
   OPEN: { label: 'Open', tone: 'warning' },

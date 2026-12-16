@@ -6,11 +6,12 @@ import { AppError, conflict, invalid, notFound } from '../../http/errors.ts';
 import type { Owner } from '../../http/owner.ts';
 import { toPage, type PageRequest } from '../../http/paging.ts';
 import { clockOf, dateOf, daysBetween, formatClock, minutesOf, nowIn, toMs, weekdayOf } from '../../lib/localTime.ts';
-import { formatMoney } from '../../lib/money.ts';
+import { formatMoney, round2 } from '../../lib/money.ts';
 import type { Limit, RateLimits } from '../../lib/rateLimits.ts';
 import type { Mailer } from '../../mail/mailer.ts';
 import { paymentReminder } from '../../mail/messages.ts';
 import { findCourt } from '../courts/repository.ts';
+import { findBalance } from '../credits/repository.ts';
 import { findCustomer } from '../customers/repository.ts';
 import { findFacility, findHours } from '../facility/repository.ts';
 import { addNotification } from '../notifications/repository.ts';
@@ -20,7 +21,7 @@ import { findPayments } from '../payments/repository.ts';
 import { quote } from '../pricing/quote.ts';
 import { countUse, findDiscount, findRules, lockDiscount } from '../pricing/repository.ts';
 import * as repository from './repository.ts';
-import type { BookingInput, bookingPatch, cancelInput, SlotInput } from './schemas.ts';
+import type { BookingInput, bookingPatch, cancelInput, quoteInput, refundInput, SlotInput } from './schemas.ts';
 
 /** A booking made at the counter may start a moment before it is typed in. */
 const LATE_START_MS = 5 * 60_000;
@@ -45,7 +46,9 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
     if (!booking) throw notFound('Booking');
     const history = await repository.findEvents(source, owner, id);
     const payments = await findPayments(source, owner, { bookingId: id });
-    return { ...booking, history, payments };
+    const adjustments = await repository.findAdjustments(source, owner, id);
+    const customerCredit = await findBalance(source, owner, booking.customerId);
+    return { ...booking, history, payments, adjustments, customerCredit };
   }
 
   /** The court, if this slot can be booked on it. Otherwise an error that says why not. */
@@ -70,6 +73,14 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
     return court;
   }
 
+  /** What a booking costs at another time or court, with its own discount if that still applies. */
+  async function priceMove(source: Database | Transaction, owner: Owner, { discountId }: { discountId: string | null }, court: { id: string; hourlyRate: number }, { startAt, endAt }: SlotInput) {
+    const discount = discountId ? await findDiscount(source, owner, discountId) : null;
+    // This booking is one of the discount's uses, so it must not count against itself.
+    const own = discount && { ...discount, usageCount: discount.usageCount - 1 };
+    return quote(court, await findRules(source, owner, court.id), startAt, endAt, own);
+  }
+
   /** The database has the last word: of two requests for one slot at the same moment, one ends here. */
   const slotTaken = (error: unknown) => (isExclusionViolation(error, 'bookings_no_overlap') ? conflict('Someone just booked that time. Pick another slot.', 'SLOT_TAKEN') : error);
 
@@ -87,11 +98,21 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
 
     get: (owner: Owner, id: string) => detail(db, owner, id),
 
-    /** The price of a slot, without checking that it is free. */
-    async quote(owner: Owner, { courtId, startAt, endAt, discountId }: SlotInput & { discountId: string | null }) {
+    /**
+     * The price of a slot, without checking that it is free. For a booking that
+     * would move there, also what the customer would then owe or be owed.
+     */
+    async quote(owner: Owner, { courtId, startAt, endAt, discountId, bookingId }: z.output<typeof quoteInput>) {
       const court = await findCourt(db, owner, courtId);
       if (!court) throw notFound('Court');
       if (endAt <= startAt || dateOf(endAt) !== dateOf(startAt)) throw invalid({ startAt: 'Choose a time slot.' });
+      if (bookingId) {
+        const booking = await repository.findMoney(db, owner, bookingId);
+        if (!booking) throw notFound('Booking');
+        const price = await priceMove(db, owner, booking, court, { courtId, startAt, endAt });
+        const { held } = booking;
+        return { ...price, refundDue: round2(Math.max(0, held - price.total)), outstanding: round2(Math.max(0, price.total - held)) };
+      }
       const [rates, discount] = await Promise.all([findRules(db, owner, courtId), discountId ? findDiscount(db, owner, discountId) : null]);
       if (discountId && !discount) throw invalid({ discountId: 'That discount no longer exists.' });
       return quote(court, rates, startAt, endAt, discount);
@@ -157,32 +178,57 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
         return detail(tx, owner, id);
       }),
 
-    /** Moves it and prices it again, with its own discount if that still applies. Payments stay. */
+    /**
+     * Moves it and prices it again, with its own discount if that still applies.
+     * Payments stay as they are. If they are now more than the price, the rest
+     * is written down as due to the customer.
+     */
     reschedule: (owner: Owner, id: string, slot: SlotInput) =>
       inTransaction(db, async (tx) => {
         const before = await lockOr404(tx, owner, id);
         if (before.status !== 'CONFIRMED' && before.status !== 'PENDING') throw conflict('Only upcoming bookings can be rescheduled.');
         const court = await checkSlot(tx, owner, slot, id);
         const from = await findCourt(tx, owner, before.courtId);
-        const discount = before.discountId ? await findDiscount(tx, owner, before.discountId) : null;
-        // This booking is one of the discount's uses, so it must not count against itself.
-        const own = discount && { ...discount, usageCount: discount.usageCount - 1 };
-        const price = quote(court, await findRules(tx, owner, court.id), slot.startAt, slot.endAt, own);
+        const price = await priceMove(tx, owner, before, court, slot);
         await repository.updateBooking(tx, owner, id, { ...slot, price: price.price, discountAmount: price.discountAmount, discountName: price.discountName ?? null });
-        await repository.addEvent(tx, owner, id, 'RESCHEDULED', `Moved from ${from!.name}, ${dayAndClock(before.startAt)} to ${court.name}, ${dayAndClock(slot.startAt)}`);
+        const after = await lockOr404(tx, owner, id);
+        const money = (amount: number) => formatMoney(amount, owner.currency);
+        const prices = `${money(before.total)} to ${money(after.total)}`;
+        const change = round2(after.refundDue - before.refundDue);
+        if (change > 0) await repository.addAdjustment(tx, owner, id, { kind: 'REFUND_DUE', amount: change, description: `Moved to a cheaper slot, from ${prices}` });
+        if (change < 0) await repository.addAdjustment(tx, owner, id, { kind: 'USED', amount: -change, description: `Used for a dearer slot, from ${prices}` });
+        const moved = `Moved from ${from!.name}, ${dayAndClock(before.startAt)} to ${court.name}, ${dayAndClock(slot.startAt)}`;
+        const priceChange = after.total === before.total ? '' : `. Price changed from ${prices}`;
+        const due = change > 0 ? `. ${money(after.refundDue)} is due back to the customer` : '';
+        await repository.addEvent(tx, owner, id, 'RESCHEDULED', moved + priceChange + due);
         return detail(tx, owner, id);
       }).catch((error: unknown) => {
         throw slotTaken(error);
       }),
 
-    /** Frees the slot. `refund` only records that the owner gave the money back. */
-    async cancel(owner: Owner, id: string, { reason, refund }: z.output<typeof cancelInput>) {
+    /**
+     * Frees the slot. What happens to the money: KEEP it (what was already due
+     * back stays due), it was all REFUNDED, or all of it is DUE, to be given
+     * back or turned into credit later.
+     */
+    async cancel(owner: Owner, id: string, { reason, payment }: z.output<typeof cancelInput>) {
       const { booking, news } = await inTransaction(db, async (tx) => {
         const before = await lockOr404(tx, owner, id);
         if (before.status !== 'CONFIRMED' && before.status !== 'PENDING') throw conflict('This booking can no longer be cancelled.');
-        const refunded = refund && before.paid > 0;
-        await repository.updateBooking(tx, owner, id, { status: 'CANCELLED', cancelReason: reason, cancelledAt: new Date(), refunded });
-        await repository.addEvent(tx, owner, id, 'CANCELLED', `Cancelled: ${reason}${refunded ? '. Payment marked as refunded.' : ''}`);
+        const held = round2(before.paid - before.refunded - before.credited);
+        const returned = payment !== 'KEEP' && held > 0;
+        const refunded = returned && payment === 'REFUNDED';
+        await repository.updateBooking(tx, owner, id, {
+          ...{ status: 'CANCELLED' as const, cancelReason: reason, cancelledAt: new Date(), refunded },
+          ...(returned && { cancelCharge: 0 }),
+          ...(refunded && { amountRefunded: round2(before.refunded + held) }),
+        });
+        const extra = round2(held - before.refundDue);
+        if (returned && extra > 0) await repository.addAdjustment(tx, owner, id, { kind: 'REFUND_DUE', amount: extra, description: 'Booking cancelled' });
+        if (refunded) await repository.addAdjustment(tx, owner, id, { kind: 'REFUNDED', amount: held, description: 'Booking cancelled' });
+        const due = returned ? held : before.refundDue;
+        const stillDue = !refunded && due > 0 ? `. ${formatMoney(due, owner.currency)} is due back to the customer` : '';
+        await repository.addEvent(tx, owner, id, 'CANCELLED', `Cancelled: ${reason}${refunded ? '. Payment marked as refunded.' : stillDue}`);
         await closeForBooking(tx, owner, id, 'The booking was cancelled.');
         const after = await detail(tx, owner, id);
         const text = { title: 'Booking cancelled', body: `${after.customerName} ${after.reference} was cancelled (${reason}).` };
@@ -192,6 +238,21 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
       notifications.emailLater(owner.facilityId, 'cancellations', { ...news, path: `/booking/${id}` });
       return booking;
     },
+
+    /** Records that the owner gave money back, outside SportVenue. It cannot be more than what is due. */
+    refund: (owner: Owner, id: string, { amount, method, note }: z.output<typeof refundInput>) =>
+      inTransaction(db, async (tx) => {
+        // Locked, so two refunds at once cannot both be checked against the same amount.
+        const before = await lockOr404(tx, owner, id);
+        const money = (value: number) => formatMoney(value, owner.currency);
+        if (before.refundDue <= 0) throw conflict('Nothing is due back to the customer on this booking.', 'NOTHING_DUE');
+        if (amount > before.refundDue) throw invalid({ amount: `${money(before.refundDue)} is due back. Enter that amount or less.` });
+        await repository.updateBooking(tx, owner, id, { amountRefunded: round2(before.refunded + amount) });
+        await repository.addAdjustment(tx, owner, id, { kind: 'REFUNDED', amount, method, note, description: 'Given back to the customer' });
+        const left = round2(before.refundDue - amount);
+        await repository.addEvent(tx, owner, id, 'REFUND', `${money(amount)} given back${left > 0 ? `, ${money(left)} still due` : ''}`);
+        return detail(tx, owner, id);
+      }),
 
     setStatus: (owner: Owner, id: string, status: 'COMPLETED' | 'NO_SHOW' | 'CONFIRMED') =>
       inTransaction(db, async (tx) => {

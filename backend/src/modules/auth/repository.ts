@@ -2,9 +2,9 @@ import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 
 import { inTransaction, type Database, type Transaction } from '../../db/client.ts';
 import { isUniqueViolation } from '../../db/errors.ts';
-import { facilities, facilityHours, sessions, subscriptions, users, userTokens, type UserTokenPurpose } from '../../db/schema/index.ts';
+import { facilities, facilityHours, sessions, users, userTokens, type UserTokenPurpose } from '../../db/schema/index.ts';
 import type { AuthContext } from '../../http/authenticate.ts';
-import { findSignupPlan } from '../business/repository.ts';
+import { assignPlan, findSignupPlan, findTerms } from '../billing/repository.ts';
 import type { RegisterInput } from './schemas.ts';
 
 /** Every query authentication makes. No rules here: the service decides, this file reads and writes. */
@@ -40,10 +40,6 @@ export async function createOwner(db: Database, input: RegisterInput) {
         .returning({ id: facilities.id });
       const facilityId = facility!.id;
       await tx.insert(facilityHours).values(Array.from({ length: 7 }, (_, weekday) => ({ facilityId, weekday, ...DEFAULT_HOURS })));
-      const { id: planId, name: plan, price, currency: planCurrency, interval, courtsLimit, trialDays, approved } = await findSignupPlan(tx);
-      await tx
-        .insert(subscriptions)
-        .values({ facilityId, planId, plan, status: 'TRIALING', price, currency: planCurrency, interval, courtsLimit, renewsOn: sql`current_date + ${trialDays}::int`, termsFixedAt: approved ? now : null });
       const [user] = await tx
         .insert(users)
         .values({ facilityId, email, phone, ...splitName(name), status: 'PENDING' })
@@ -174,14 +170,23 @@ export async function verifyEmail(db: Database, tokenHash: string) {
   }
 }
 
-/** Lets a signed-up owner in. Null when nobody with this email is waiting. */
-export async function activateOwner(db: Database, email: string) {
-  const [user] = await db
-    .update(users)
-    .set({ status: 'ACTIVE' })
-    .where(and(eq(users.email, email), eq(users.status, 'PENDING')))
-    .returning({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt });
-  return user ?? null;
+/**
+ * Lets a signed-up owner in, and starts their trial: waiting for approval does
+ * not use it up. Without an approved plan for new facilities they have none
+ * until somebody gives them one. Null when nobody with this email is waiting.
+ */
+export async function activateOwner(db: Database, email: string, actor: string) {
+  return inTransaction(db, async (tx) => {
+    const [user] = await tx
+      .update(users)
+      .set({ status: 'ACTIVE' })
+      .where(and(eq(users.email, email), eq(users.status, 'PENDING')))
+      .returning({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, facilityId: users.facilityId });
+    if (!user) return null;
+    const plan = (await findTerms(tx, user.facilityId)) ? null : await findSignupPlan(tx);
+    if (plan) await assignPlan(tx, user.facilityId, plan, { as: 'TRIALING', actor });
+    return { ...user, terms: await findTerms(tx, user.facilityId) };
+  });
 }
 
 export async function updateProfile(db: Database, userId: string, values: { firstName: string; lastName: string; phone: string | null; pendingEmail?: string }) {

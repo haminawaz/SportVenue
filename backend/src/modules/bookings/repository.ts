@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 
 import type { Database, Transaction } from '../../db/client.ts';
-import { bookingEvents, bookings, courts, customers, facilities } from '../../db/schema/index.ts';
+import { bookingAdjustments, bookingEvents, bookings, courts, customers, facilities } from '../../db/schema/index.ts';
 import { contains, localText, momentText, omitNulls } from '../../db/sql.ts';
 import type { Owner } from '../../http/owner.ts';
 import type { PageRequest } from '../../http/paging.ts';
@@ -14,6 +14,13 @@ export type BookingStatus = (typeof bookings.status.enumValues)[number];
 export type EventType = (typeof bookingEvents.type.enumValues)[number];
 
 const mine = (owner: Owner) => eq(bookings.facilityId, owner.facilityId);
+
+/** What the customer paid and neither got back nor kept as credit. */
+export const netPaid = sql<number>`(${bookings.amountPaid} - ${bookings.amountRefunded} - ${bookings.amountCredited})`;
+/** Money is still owed for it. Written as in the index bookings_unpaid_idx, so PostgreSQL can use that. */
+export const isUnpaid = sql<boolean>`(${bookings.status} <> 'CANCELLED' and ${bookings.amountPaid} - ${bookings.amountRefunded} - ${bookings.amountCredited} < ${bookings.total})`;
+/** How much, where isUnpaid holds. */
+export const owed = sql<number>`(${bookings.total} - ${netPaid})`;
 
 const columns = (owner: Owner) => ({
   id: bookings.id,
@@ -31,7 +38,9 @@ const columns = (owner: Owner) => ({
   discountName: bookings.discountName,
   total: bookings.total,
   paid: bookings.amountPaid,
-  refunded: bookings.refunded,
+  refunded: bookings.amountRefunded,
+  credited: bookings.amountCredited,
+  refundDue: bookings.refundDue,
   notes: bookings.notes,
   cancelReason: bookings.cancelReason,
   createdAt: momentText(bookings.createdAt, owner.timezone),
@@ -40,19 +49,21 @@ const columns = (owner: Owner) => ({
 const select = (db: Db, owner: Owner) =>
   db.select(columns(owner)).from(bookings).innerJoin(courts, eq(courts.id, bookings.courtId)).innerJoin(customers, eq(customers.id, bookings.customerId));
 
-type Money = { status: BookingStatus; total: number; paid: number; refunded: boolean };
+/** `refunded` was given back so far, `credited` became credit instead, and `refundDue` is still open. */
+type Money = { status: BookingStatus; total: number; paid: number; refunded: number; credited: number; refundDue: number };
 
 /** A cancelled booking owes nothing. */
-export const owedOn = ({ status, total, paid }: Pick<Money, 'status' | 'total' | 'paid'>) => (status === 'CANCELLED' ? 0 : round2(Math.max(0, total - paid)));
+export const owedOn = ({ status, total, paid, refunded, credited }: Omit<Money, 'refundDue'>) => (status === 'CANCELLED' ? 0 : round2(Math.max(0, total - paid + refunded + credited)));
 
 export function paymentStatusOf(b: Money) {
-  if (b.status === 'CANCELLED' && b.refunded && b.paid > 0) return 'REFUNDED';
+  if (b.refundDue > 0) return 'REFUND_DUE';
   if (b.paid <= 0) return 'UNPAID';
+  if (round2(b.refunded + b.credited) >= b.paid) return b.credited > 0 ? 'CREDITED' : 'REFUNDED';
   return owedOn(b) > 0 ? 'PARTIALLY_PAID' : 'PAID';
 }
 
 type Row = Awaited<ReturnType<typeof select>>[number];
-const toBooking = ({ refunded, ...row }: Row) => ({ ...omitNulls(row), outstanding: owedOn(row), paymentStatus: paymentStatusOf({ ...row, refunded }) });
+const toBooking = (row: Row) => ({ ...omitNulls(row), outstanding: owedOn(row), paymentStatus: paymentStatusOf(row) });
 
 export type BookingFilters = { from?: string; to?: string; courtId?: string; customerId?: string; statuses?: BookingStatus[]; q?: string; order: 'asc' | 'desc' };
 
@@ -102,11 +113,23 @@ export async function lockBooking(tx: Transaction, owner: Owner, id: string) {
       discountAmount: bookings.discountAmount,
       total: bookings.total,
       paid: bookings.amountPaid,
+      refunded: bookings.amountRefunded,
+      credited: bookings.amountCredited,
+      refundDue: bookings.refundDue,
       notes: bookings.notes,
     })
     .from(bookings)
     .where(and(mine(owner), eq(bookings.id, id)))
     .for('update');
+  return row ?? null;
+}
+
+/** What a move needs to know about a booking's money, without holding it. */
+export async function findMoney(db: Db, owner: Owner, id: string) {
+  const [row] = await db
+    .select({ discountId: bookings.discountId, held: netPaid.mapWith(Number) })
+    .from(bookings)
+    .where(and(mine(owner), eq(bookings.id, id)));
   return row ?? null;
 }
 
@@ -173,6 +196,28 @@ export async function addPaid(tx: Transaction, owner: Owner, id: string, amount:
     .update(bookings)
     .set({ amountPaid: sql`${bookings.amountPaid} + ${amount}` })
     .where(and(mine(owner), eq(bookings.id, id)));
+}
+
+type Adjustment = Pick<typeof bookingAdjustments.$inferInsert, 'kind' | 'amount' | 'method' | 'description' | 'note'>;
+
+/** Call it in the transaction that changes the booking, so the list always explains its `refund_due`. */
+export async function addAdjustment(tx: Transaction, owner: Owner, bookingId: string, adjustment: Adjustment) {
+  const [row] = await tx
+    .insert(bookingAdjustments)
+    .values({ ...adjustment, bookingId, facilityId: owner.facilityId, recordedBy: owner.name })
+    .returning({ id: bookingAdjustments.id });
+  return row!.id;
+}
+
+/** Newest first. */
+export async function findAdjustments(db: Db, owner: Owner, bookingId: string) {
+  const { id, kind, amount, method, description, note, at, recordedBy } = bookingAdjustments;
+  const rows = await db
+    .select({ id, kind, amount, method, description, note, at: momentText(at, owner.timezone), recordedBy })
+    .from(bookingAdjustments)
+    .where(and(eq(bookingAdjustments.facilityId, owner.facilityId), eq(bookingAdjustments.bookingId, bookingId)))
+    .orderBy(desc(at), desc(kind), desc(id));
+  return rows.map(omitNulls);
 }
 
 /** For a booking already known to be this facility's. */

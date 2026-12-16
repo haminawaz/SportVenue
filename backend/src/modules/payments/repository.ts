@@ -7,6 +7,7 @@ import type { Owner } from '../../http/owner.ts';
 import type { PageRequest } from '../../http/paging.ts';
 import { addDays, daysBetween, dateOf, todayIn } from '../../lib/localTime.ts';
 import { round2 } from '../../lib/money.ts';
+import { isUnpaid, netPaid, owed } from '../bookings/repository.ts';
 
 type Db = Database | Transaction;
 
@@ -18,6 +19,10 @@ const select = (db: Db, owner: Owner) =>
       id: payments.id,
       bookingId: payments.bookingId,
       bookingReference: bookings.reference,
+      // What has happened to this booking's money since, so a payment is never read on its own.
+      bookingRefunded: bookings.amountRefunded,
+      bookingCredited: bookings.amountCredited,
+      bookingRefundDue: bookings.refundDue,
       customerId: payments.customerId,
       customerName: customers.name,
       amount: payments.amount,
@@ -49,10 +54,10 @@ export async function findPayments(db: Db, owner: Owner, filters: PaymentFilters
   return rows.map(omitNulls);
 }
 
-/** How many match, and their sum. */
+/** How many match, and how much money came in. A payment with credit brings none: that money was counted when it was first paid. */
 export async function totalPayments(db: Database, owner: Owner, filters: PaymentFilters) {
   const [row] = await db
-    .select({ n: count(), amount: sum(payments.amount) })
+    .select({ n: count(), amount: sql<string | null>`sum(${payments.amount}) filter (where ${payments.method} <> 'CREDIT')` })
     .from(payments)
     .where(matching(owner, filters));
   return { total: row!.n, amount: round2(Number(row!.amount ?? 0)) };
@@ -71,14 +76,11 @@ export async function insertPayment(tx: Transaction, owner: Owner, values: Pick<
   return row!.id;
 }
 
-const owed = sql<number>`(${bookings.total} - ${bookings.amountPaid})`;
-
 /** Money owed for games up to today. Later games are usually paid at the venue, so they are not overdue. */
 const unpaid = (owner: Owner, customerId?: string) =>
   and(
     eq(bookings.facilityId, owner.facilityId),
-    // Written exactly as in the index bookings_unpaid_idx, so PostgreSQL can use it.
-    sql`${bookings.status} <> 'CANCELLED' and ${bookings.amountPaid} < ${bookings.total}`,
+    isUnpaid,
     sql`${bookings.startAt} < ${addDays(todayIn(owner.timezone), 1)}`,
     customerId ? eq(bookings.customerId, customerId) : undefined,
   );
@@ -96,7 +98,7 @@ export async function findOutstanding(db: Database, owner: Owner, { sort, custom
         startAt: localText(bookings.startAt),
         endAt: localText(bookings.endAt),
         total: bookings.total,
-        paid: bookings.amountPaid,
+        paid: netPaid.mapWith(Number),
         outstanding: owed.mapWith(Number),
       })
       .from(bookings)

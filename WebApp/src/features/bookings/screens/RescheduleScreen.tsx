@@ -41,7 +41,7 @@ function RescheduleForm({ booking: b }: { booking: BookingDetail }) {
   const [error, setError] = useState<string>();
 
   const input = useMemo(() => (slot.courtId && slot.startAt ? { courtId: slot.courtId, startAt: slot.startAt, endAt: addMinutesLocal(slot.startAt, slot.durationMinutes) } : null), [slot]);
-  const quote = useBookingQuote(input ? { ...input } : null);
+  const quote = useBookingQuote(input ? { ...input, bookingId: b.id } : null);
   const unchanged = input && input.courtId === b.courtId && input.startAt.slice(0, 16) === b.startAt.slice(0, 16) && input.endAt.slice(0, 16) === b.endAt.slice(0, 16);
 
   const save = () => {
@@ -90,7 +90,7 @@ function RescheduleForm({ booking: b }: { booking: BookingDetail }) {
           <Card padded={false}>
             <CardHeader title="New price" />
             <div className="flex flex-col gap-4 p-5">
-              <QuoteSummary quote={quote.data} loading={quote.isFetching} previousTotal={b.price} error={quote.isError} />
+              <QuoteSummary quote={quote.data} loading={quote.isFetching} previousTotal={b.total} error={quote.isError} />
               <Button label="Reschedule" size="lg" block onPress={save} loading={reschedule.isPending} disabled={!!unchanged} />
               <Button label="Cancel" variant="ghost" block onPress={() => router.back(routes.booking(b.id))} />
             </div>

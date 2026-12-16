@@ -5,7 +5,7 @@ import { readConfig, type Config } from './config/env.ts';
 import { createDatabase } from './db/client.ts';
 import { startSchedule } from './jobs/schedule.ts';
 import { createMailer } from './mail/mailer.ts';
-import { findUnapproved } from './modules/business/repository.ts';
+import { findUndecided } from './modules/billing/repository.ts';
 
 function loadConfig(): Config {
   try {
@@ -34,8 +34,11 @@ server.listen(config.port, config.host, () => log.info({ host: config.host, port
 const schedule = startSchedule(jobs, log);
 if (config.production && !config.mail.operator) log.warn('OPERATOR_EMAIL is not set: nobody is told about new sign-ups, demo and quote requests');
 if (config.production) {
-  findUnapproved(db)
-    .then((settings) => settings.length > 0 && log.warn({ settings }, 'These business settings are placeholders from the demo that nobody has approved'))
+  findUndecided(db)
+    .then(({ unapproved, facilitiesWithoutPlan }) => {
+      if (unapproved.length > 0) log.warn({ settings: unapproved }, 'These business settings are placeholders from the demo that nobody has approved');
+      if (facilitiesWithoutPlan > 0) log.warn({ facilitiesWithoutPlan }, 'Some facilities have no plan, so no limits and no end: give them one with plan:assign');
+    })
     .catch((err: unknown) => log.error({ err }, 'Could not check the business settings'));
 }
 

@@ -61,8 +61,9 @@ backend/
     modules/analytics/     the dashboard report
     modules/opportunities/ suggestions. detect.ts: how they are found. rules.ts: what can be set
     modules/notifications/ the notification list, preferences and emails to the owner
-    modules/billing/       the plan and invoices, read only
-    modules/business/      the plan for new facilities, and which settings nobody has approved
+    modules/billing/       plans, a facility's terms, requests to renew
+    modules/credits/       refunds kept as credit, and paying with it
+    modules/export/        everything a facility has, as a ZIP of CSV files
     modules/help/          the help assistant's history
     modules/leads/         demo and quote requests from the website
     modules/health/        health check
@@ -92,18 +93,18 @@ A new module adds a folder under `src/modules` and one `app.use` line in `app.ts
 facilities 1 ── 1 users 1 ── n sessions, user_tokens, help_chats 1 ── n help_messages
     │                   1 ── 1 notification_preferences
     ├── 7 facility_hours
-    ├── 1 subscriptions, n invoices
+    ├── 0-1 subscriptions, n plan_requests, n invoices
     ├── n courts ◄──────────────┐
     ├── n customers ◄────────┐  │      customers 1 ── n customer_notes
     ├── n discounts ◄─────┐  │  │
     ├── n pricing_rules ──┼──┼──┤      a rule for one court, or for all
-    ├── n bookings ───────┴──┴──┘      bookings 1 ── n booking_events
+    ├── n bookings ───────┴──┴──┘      bookings 1 ── n booking_events, n booking_adjustments
     ├── n payments ──► bookings, customers
     ├── n opportunities ──► courts, bookings, customers
     ├── n notifications
     └── n pricing_history
 
-plans, opportunity_rules, leads, rate_limits (standalone)
+plans, opportunity_rules, billing_changes, leads, rate_limits (standalone)
 ```
 
 | Table | Holds | Notes |
@@ -115,15 +116,19 @@ plans, opportunity_rules, leads, rate_limits (standalone)
 | `user_tokens` | `token_hash`, `user_id`, `purpose`, `expires_at`, `used_at` | Email confirmation and password links |
 | `courts` | Name, sport, base rate, slot length, status | Names are unique in a facility, ignoring case |
 | `customers`, `customer_notes` | Contact details, usual slot, notes | Phone numbers are unique in a facility, comparing digits only |
-| `bookings` | Court, customer, time, status, price, discount, `amount_paid` | `total` is a generated column. See [Two bookings for one slot](#two-bookings-for-one-slot) |
+| `bookings` | Court, customer, time, status, price, discount, `amount_paid`, `amount_refunded`, `amount_credited` | `total` and `refund_due` are generated columns. See [Two bookings for one slot](#two-bookings-for-one-slot) |
 | `booking_events` | A booking's history, in words | |
 | `payments` | Money received: amount, method, date, note | Never changed or deleted |
+| `booking_adjustments` | Why a booking's money is not simply "paid" | See [Refunds and price changes](#refunds-and-price-changes) |
+| `customer_credits`, `credit_uses` | Refunds a customer kept as credit, and which payments used them | See [Customer credit](#customer-credit) |
+| `billing_changes` | Every change to a plan or to a facility's terms, with who made it | Written by a trigger. No foreign keys: it outlives what it describes |
+| `plan_requests` | Owners who ask to renew or change plan | One open request for each facility |
 | `pricing_rules`, `discounts`, `pricing_history` | Special rates, discounts, and every change to a price | History keeps names, not references, so it outlives what it describes |
 | `opportunities` | What the daily check found, and what became of it | One open row for each subject |
 | `notifications`, `notification_preferences` | The owner's list, and the switches in Settings | `once_key` stops the same news from appearing twice |
 | `plans` | Plans: terms, whether they are approved and active, and which one new facilities start on | See [Business settings](#business-settings) |
 | `opportunity_rules` | When each kind of opportunity is raised | See [Business settings](#business-settings) |
-| `subscriptions`, `invoices` | A facility's own terms and its bills | Copied from its plan. Later changes to the plan do not touch them. At most the card's brand, last four digits and expiry |
+| `subscriptions`, `invoices` | A facility's own terms and its bills | Copied from an approved plan when somebody gives it to them. Later changes to the plan do not touch them. At most the card's brand, last four digits and expiry |
 | `help_chats`, `help_messages` | The help assistant's history | Which questions were asked, not the answers |
 | `leads` | Demo and quote requests | |
 | `rate_limits` | `key`, `points`, `expire` | Keys are hashed, so no emails or IP addresses are stored |
@@ -134,6 +139,7 @@ Decisions:
 - **UUID keys** for everything that has an address in the app, so ids cannot be guessed or counted.
 - **Links between records include the facility.** A booking refers to `(facility_id, court_id)`, not only to the court. The database therefore refuses a booking on another facility's court, even if a query forgets to check.
 - **What has history is not deleted.** A court or customer with bookings can only be made inactive. Deleting a facility that still has a user or bookings is refused.
+- **What was written about money stays.** Triggers refuse any change to `payments`, `booking_adjustments` and `billing_changes`.
 - **`amount_paid` is stored on the booking**, in the same transaction as each payment, so lists of unpaid bookings need no sum over payments.
 - **A discount's courts are a list of ids, not foreign keys.** If a listed court is deleted, its id stays. Removing the last one would leave an empty list, which means "every court".
 - **Tokens are stored only as SHA-256 hashes.** They are 256 random bits, so a fast hash is enough. Passwords are guessable, so they get Argon2id.
@@ -167,7 +173,48 @@ The server works out every price. The web app only shows the quote, and a price 
 
 ### Payments
 
-SportVenue records payments. It does not charge anyone. A payment cannot be more than the balance, also when two arrive together, because the booking is locked while one is saved. "Refund" on a cancellation records that the owner gave the money back.
+SportVenue records payments. It does not charge anyone and does not send money. A payment cannot be more than the balance, also when two arrive together, because the booking is locked while one is saved. Payments are never changed or deleted.
+
+### Refunds and price changes
+
+A booking can cost less than was paid for it, for example after a move to a cheaper slot:
+
+```text
+refund_due  = amount_paid - amount_refunded - amount_credited - total     (never below 0; the database works it out)
+outstanding = total - amount_paid + amount_refunded + amount_credited     (never below 0; 0 for a cancelled booking)
+```
+
+| What happens | Effect | Written to `booking_adjustments` |
+| --- | --- | --- |
+| $100 paid, moved to an $80 slot | `refund_due` is $20. The status is "Refund due", not "Paid". The payment of $100 stays | `REFUND_DUE` $20 |
+| Moved to a $120 slot instead | $20 is still to be paid | nothing |
+| $20 is due back, then moved to a dearer slot | What is due pays for the difference first | `USED`, up to $20 |
+| The owner gives the $20 back and records it | `amount_refunded` is $20, nothing is due | `REFUNDED` $20 |
+| The customer keeps the $20 as credit instead | `amount_credited` is $20, nothing is due | `CREDITED` $20 |
+| Cancelled, payment kept (`KEEP`) | What was already due back stays due | nothing |
+| Cancelled, everything given back (`REFUNDED`) | Nothing is due | `REFUND_DUE` for the rest, then `REFUNDED` |
+| Cancelled, to be given back later (`DUE`) | All that was paid is due. It can be given back or become credit | `REFUND_DUE` for the rest |
+
+- For a cancelled booking, `cancel_charge` takes the place of `total`: 0 when everything goes back.
+- `REFUND_DUE` minus `USED`, `REFUNDED` and `CREDITED` is always `refund_due`. The tests check this for every booking after every case, also when moves, payments, refunds and cancellations arrive at the same moment.
+- All of it happens in one transaction that holds the booking's row, so two changes to one booking take turns. The same refund sent twice is recorded once.
+- `POST /api/bookings/quote` with a `bookingId` uses the same rule as the move, so the price shown before is the price after.
+- A customer's "total paid" is what they paid less what they got back. The list of payments received, and its total, shows what came in and is not reduced by refunds. Payments with credit are listed, but bring in no new money, so the total leaves them out.
+
+### Customer credit
+
+A refund that is due can become credit for the same customer at the same facility, if the customer agrees: the request has to say so.
+
+```text
+booking_adjustments (CREDITED) 1 ── 1 customer_credits 1 ── n credit_uses n ── 1 payments (method CREDIT)
+```
+
+- **Never both a refund and credit.** What becomes credit leaves `refund_due` in the same transaction, while the booking is held. The database also refuses `amount_refunded + amount_credited` above `amount_paid`.
+- **Never spent twice.** Paying locks the customer's open credits and takes the oldest first. Adding a row to `credit_uses` is the only way to use credit: a trigger counts it, and a check stops it at the amount.
+- **Only for its own customer and facility.** The foreign keys of both tables include the customer and the facility.
+- **Traceable both ways.** A credit names the booking and the adjustment it came from. A payment with credit names the credits it used.
+- A booking that was paid with credit can be moved or cancelled like any other. What is then due back can be given back or become new credit.
+- Credit does not expire, and cannot be paid out later.
 
 ### Opportunities
 
@@ -189,19 +236,68 @@ How a kind is worked out is one function in `detect.ts`. To work it out differen
 
 ### Plans and a facility's terms
 
-`plans` holds what is on offer. `subscriptions` holds what each facility has, and that is what the Billing page shows and what limits the number of courts. Both are read from the database on every request.
+`plans` holds what is on offer. `subscriptions` holds what each facility has. The Billing page and the court limit use the second, read from the database on every request.
 
-| What happens | Effect |
+**A facility's terms change only when somebody gives it a plan.** `assignPlan()` in `modules/billing/repository.ts` is the only code that does it. `renewTerms()` moves only the renewal date.
+
+| What happens | Effect on facilities |
 | --- | --- |
-| An owner signs up | Gets the plan with `for_sign_ups`. Its terms are copied. If the plan is approved, they are fixed from that moment (`terms_fixed_at`) |
-| ... and the plan is not approved yet | The terms are placeholders. Billing shows no price and says that it is not confirmed. The court limit still applies |
-| The plan is approved | Within a minute, facilities that were waiting for it get its terms as they are then, with a full trial from that day. They are fixed from then on |
-| A plan is edited or switched off | Only new facilities notice. Everyone else keeps their terms |
-| Somebody changes a row in `subscriptions` | That facility has new terms at once. This is the only way to change fixed terms |
+| An owner signs up | None yet. They have no terms while they wait for approval |
+| The owner is approved | Gets the plan with `for_sign_ups`, if it is approved and active: its terms are copied, and the trial starts that day |
+| ... and there is no such plan | Gets no plan. Billing says so, nothing is limited, nothing ends, and the server's log counts these facilities |
+| A plan is approved, edited or switched off | None. Nobody gets it, loses it or sees other terms, also not those without a plan |
+| `npm run plan:renew` | That facility goes on with the terms it has, also when the plan has changed or is off. Renewed before the end, the new period follows the old one. After it, it starts today |
+| `npm run plan:assign` | That facility gets the plan's terms as they are now, and an email and a notification that say what they are |
+| The owner asks to renew or for another plan | None. The request is saved and emailed to `OPERATOR_EMAIL` |
 
-The database refuses to switch off the plan that new facilities get, and to delete a plan that a facility is on.
+Rows in `subscriptions` without `terms_fixed_at` are left from before this rule. They were copies of the unapproved demo plan, and count as no plan.
 
-Nothing happens when a trial ends, and **nothing is ever charged**: there is no payment provider in the code.
+The database enforces the rest itself:
+
+- Terms cannot come from a plan that is not approved.
+- A change to `plans` or `subscriptions` that does not say who made it is refused, also one made by hand.
+- Every change is written to `billing_changes`: when, who, and the row before and after. Those rows cannot be changed or deleted.
+- The plan for new facilities cannot be switched off, and a plan a facility is on cannot be deleted.
+
+**Nothing is ever charged**: there is no payment provider in the code.
+
+### When a trial or a plan ends
+
+| | Trial | Paid plan | Cancelled plan |
+| --- | --- | --- | --- |
+| `renews_on` is | The first day it no longer covers | The day it is due for renewal | The first day it no longer covers |
+| Days of grace | none | `grace_days`, 7 unless changed | none |
+| Ends | On `renews_on` | The day after the last day of grace | On `renews_on` |
+| Notices | 7 days before, 1 day before, when it ends | 7 days before, 3 days before, on the day, when it ends | none |
+
+A plan due on December 1 with 7 days of grace works through December 8, and ends on December 9.
+
+- Days are counted on the facility's own clock. Whether a plan has ended is worked out on every request, so no job has to run for it.
+- The lengths are in the database: `trial_days`, `interval` with `interval_count` (3 with `MONTH` is a quarter) and `grace_days`. A facility's own are in `subscriptions`, so a change to the plan is for new terms only.
+- Notices go out in the app and by email, whatever the owner's email switches say, because they are about the account. From 7 days before, every page of the app also says so.
+- **Nothing is charged.** The owner asks to renew, somebody who runs SportVenue confirms the payment and runs `plan:renew`, and everything works again at once.
+
+**After the end, the server refuses every request that changes something** with `403 PLAN_ENDED`, except the ones listed in `http/planGuard.ts`. A new route is refused until somebody adds it there.
+
+| Still possible | No longer possible |
+| --- | --- |
+| See everything, and export all of it | New bookings, and moving or editing one |
+| Cancel a booking, mark it completed or a no-show | New courts and customers, and new notes |
+| Record payments, refunds and credit for existing bookings | Changes to courts, prices, discounts, opening hours and the facility |
+| Correct or delete a customer and their notes, because people may ask for that | Payment reminders to customers |
+| Their own profile, notifications and the help assistant | Working on opportunities |
+| Ask to renew or for another plan | |
+
+Nothing is deleted or hidden.
+
+### Export
+
+`GET /api/export` sends everything the facility has as a ZIP of 12 CSV files. The facility comes from the session, as everywhere. It reads, so it works after a trial or a plan has ended.
+
+- Rows are written while they are read, 2,000 at a time, so a big facility needs no more memory.
+- If it fails halfway, the connection is cut, so that half a file never looks like a whole one.
+- Text that a spreadsheet would run as a formula gets a `'` in front.
+- The log says who exported, and when.
 
 ## Business settings
 
@@ -215,11 +311,14 @@ The panel is planned, not built. The tables already support what it has to do:
 | --- | --- |
 | Create, edit, approve, activate and deactivate plans | `plans`: `approved`, `active`, `for_sign_ups` |
 | Set prices, trial length and court limits | `plans`: `price`, `currency`, `interval`, `trial_days`, `courts_limit` |
-| Change one facility's terms | `subscriptions` |
+| Give a facility a plan, or renew it once it has paid | `assign()` and `renew()` in `modules/billing/service.ts` |
+| Set how long a payment lasts, and the days of grace | `plans` and `subscriptions`: `interval`, `interval_count`, `grace_days` |
+| Change one facility's terms in another way | `subscriptions` |
+| See who asked to renew, and who changed what | `plan_requests`, `billing_changes` |
 | Approve and tune opportunity rules | `opportunity_rules` |
 | Approve owners | `activate()` in `modules/auth/service.ts` |
 
-What the panel still needs: an admin role and log-in, its own routes behind a check for that role, and a record of who changed what. A new kind of limit, such as a number of staff accounts, needs a column and the code that enforces it.
+What the panel still needs: an admin role and log-in, and its own routes behind a check for that role. Each change must first set who makes it: `select set_config('sportvenue.actor', 'name', true)` in the same transaction. A new kind of limit, such as a number of staff accounts, needs a column and the code that enforces it.
 
 ### Placeholders
 
@@ -228,8 +327,11 @@ What the panel still needs: an admin role and log-in, its own routes behind a ch
 Until there is an admin screen, change them with SQL:
 
 ```sql
--- The numbers here are examples.
+-- The numbers here are examples. A change to a plan must say who makes it.
+begin;
+set local sportvenue.actor = 'Your name';
 update plans set price = 99, trial_days = 30, courts_limit = 6, approved = true, updated_at = now() where name = 'Starter';
+commit;
 
 -- "||" replaces only the settings you name.
 update opportunity_rules set settings = settings || '{"belowPercent": 20}', approved = true, updated_at = now() where kind = 'quietCourt';
@@ -248,6 +350,7 @@ Migration `0002` also has the demo's plan in it, for facilities that existed bef
 
 - A reminder has a `once_key` with the booking and its start time. Only the server that inserts it sends the email. A booking that is moved gets a new key, so it is reminded about again.
 - The morning run claims one facility at a time, by writing that facility's date to `daily_jobs_ran_on`. Servers skip facilities that another one has claimed.
+- The notices about a trial have a `once_key` with the day it ends, so each comes once. If that day moves, they come again.
 
 A server that stops between saving a notification and sending its email loses that email. The notification is still in the list. If the server was down at 6 AM, the morning run happens when it is back.
 
@@ -337,7 +440,8 @@ Attempts are counted before the password is checked, so many requests at once ca
                           └─ email confirmed from its own link, before or after approval
 ```
 
-- The form saves the owner, the facility, its opening hours (8 AM to 10 PM every day, to be changed) and a trial of the plan for new facilities. The account has no password.
+- The form saves the owner, the facility and its opening hours (8 AM to 10 PM every day, to be changed). The account has no password and no plan.
+- Approval starts the trial, so waiting for it does not use the trial up.
 - **Approval is a command**, `npm run owner:activate -- EMAIL`, until there is an admin screen. Such a screen can call the same `activate()` in `modules/auth/service.ts`.
 - Approval emails a link that works for 7 days. It works once, holds 256 random bits, and only its hash is stored. Opening it and choosing a password also confirms the address. If it has expired, "Forgot password?" sends a new one.
 - **Nobody can sign up with someone else's address and keep a password for it**, because only the emailed link sets one.
@@ -366,12 +470,14 @@ The log has the method, the route pattern, the status and the time taken. Securi
 
 | What | Why |
 | --- | --- |
-| No Super Admin panel | Planned separately; see [Business settings](#business-settings). Until then: `owner:activate`, and the database for plans and invoices |
+| No Super Admin panel | Planned separately; see [Business settings](#business-settings). Until then: `owner:activate`, `plan:assign`, and the database for plans and invoices |
 | Push notifications are saved as a choice, not delivered | They need the mobile app. The list in the app and emails work |
 | No text messages | No provider, and no screen asks for them. A reminder needs the customer's email |
-| No online payment, for bookings or for the plan | No screen for it, and no provider |
+| No online payment, for bookings or for the plan | No provider. Refunds are recorded, not sent, and somebody confirms each renewal with `plan:renew` |
+| Credit cannot be paid out as money later | Nobody has decided how that should work |
+| An export is not one moment in time | Long tables are read in pieces, so a change made meanwhile may be in one file and not in another |
 | The buffer between bookings does nothing | It is part of the contract, but no screen sets it and the demo does not apply it |
 | The mobile app cannot log in | It expects an access token rather than a cookie |
 | One owner for each facility, no staff accounts | The app has one role |
-| No export or deletion of an account | The Privacy Policy says owners can ask for both. Somebody has to do it in the database |
+| No deletion of an account | The Privacy Policy says owners can ask for it. Somebody has to do it in the database |
 | Old notifications, leads and history stay forever | No rule says how long to keep them |

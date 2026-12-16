@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { CheckCircle } from '@phosphor-icons/react';
 
-import { PAYMENT_METHOD } from '@/domain/labels';
+import { PAYMENT_METHOD, PAYMENT_METHODS } from '@/domain/labels';
 import type { BookingDetail, PaymentMethod } from '@/domain/types';
 import { useBooking } from '@/features/bookings/api';
 import { formatDayAndTime } from '@/lib/datetime';
@@ -120,7 +120,7 @@ function RecordForm({ booking: b }: { booking: BookingDetail }) {
             />
             <FieldShell label="Paid by" error={form.errors.method}>
               <div role="radiogroup" aria-label="Paid by" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {(Object.keys(PAYMENT_METHOD) as PaymentMethod[]).map((m) => {
+                {PAYMENT_METHODS.map((m) => {
                   const Icon = PAYMENT_METHOD[m].icon;
                   const on = form.values.method === m;
                   return (

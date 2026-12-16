@@ -19,7 +19,11 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:migrate:deploy": "node --env-file-if-exists=.env dist/db/migrate.js",
     "owner:activate": "tsx --env-file-if-exists=.env src/cli/activateOwner.ts",
-    "owner:activate:deploy": "node --env-file-if-exists=.env dist/cli/activateOwner.js"
+    "owner:activate:deploy": "node --env-file-if-exists=.env dist/cli/activateOwner.js",
+    "plan:assign": "tsx --env-file-if-exists=.env src/cli/assignPlan.ts",
+    "plan:assign:deploy": "node --env-file-if-exists=.env dist/cli/assignPlan.js",
+    "plan:renew": "tsx --env-file-if-exists=.env src/cli/renewPlan.ts",
+    "plan:renew:deploy": "node --env-file-if-exists=.env dist/cli/renewPlan.js"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -21,6 +21,7 @@ import {
   Wallet,
 } from '@phosphor-icons/react';
 
+import { PlanBanner } from '@/features/account/components/PlanBanner';
 import { HelpAssistant } from '@/features/help/HelpAssistant';
 import { BrandMark } from '@/features/marketing/components/BrandMark';
 import { useUnreadCount } from '@/features/notifications/api';
@@ -105,6 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex min-h-dvh min-w-0 flex-col">
           <TopBar pathname={pathname} withNav={top} onMoveToSide={() => setLayout('side')} onMenu={() => setDrawer(true)} onLogout={() => setLogout(true)} />
           <div id="content" className="flex min-w-0 flex-1 flex-col">
+            <PlanBanner />
             {children}
           </div>
         </div>

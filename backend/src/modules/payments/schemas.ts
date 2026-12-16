@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
-import { paymentMethod } from '../../db/schema/index.ts';
+import { HANDED_OVER } from '../../db/schema/index.ts';
 import { amount, day, filterId, optionalText } from '../../http/fields.ts';
 
 export const paymentInput = z.object({
   bookingId: z.uuid('Choose a booking.'),
   amount: amount('Enter an amount above zero.'),
-  method: z.enum(paymentMethod.enumValues, 'Choose how the customer paid.'),
+  method: z.enum(HANDED_OVER, 'Choose how the customer paid.'),
   note: optionalText(300),
 });
 

@@ -7,24 +7,11 @@ const JO = 'jo@riverside.example';
 
 let t: Harness;
 
-const placeholders: { plans: string; rules: string } = { plans: '', rules: '' };
-/** Puts back what the migration wrote, for the next test. */
-const restore = async () => {
-  await t.empty();
-  await t.owner.query('delete from plans');
-  await t.owner.query('insert into plans select * from jsonb_populate_recordset(null::plans, $1)', [placeholders.plans]);
-  await t.owner.query('delete from opportunity_rules');
-  await t.owner.query('insert into opportunity_rules select * from jsonb_populate_recordset(null::opportunity_rules, $1)', [placeholders.rules]);
-};
-
 beforeAll(async () => {
   t = await startApp();
-  const read = async (table: string) => (await t.owner.query<{ all: object }>(`select jsonb_agg(x) as all from ${table} x`)).rows[0]!.all;
-  placeholders.plans = JSON.stringify(await read('plans'));
-  placeholders.rules = JSON.stringify(await read('opportunity_rules'));
 });
+// Also puts back the plans and rules the migration wrote.
 beforeEach(() => t.empty());
-afterEach(restore);
 afterAll(() => t.stop());
 
 test('what the demo supplied is marked as not approved', async () => {
@@ -32,63 +19,84 @@ test('what the demo supplied is marked as not approved', async () => {
   expect(rows).toEqual([]);
 });
 
-describe('the plan for new facilities', () => {
-  const billing = (owner: OwnerApi) => owner.get('/api/billing/subscription');
+type Terms = { plan?: string; status: string; price?: number; courtsLimit?: number; renewsOn?: string; trialDaysLeft?: number; ended: boolean };
+const billing = (owner: OwnerApi) => owner.get<Terms>('/api/billing/subscription');
+const changes = async (table = 'subscriptions') => (await t.owner.query<{ actor: string; before: Terms | null; after: Terms }>('select actor, before, after from billing_changes where table_name = $1 order by at', [table])).rows;
 
-  test('comes from the database, and a later change leaves existing facilities as they were', async () => {
-    await t.owner.query(`update plans set approved = true`);
-    const before = await asOwner(t, JO);
-    expect(await billing(before)).toMatchObject({ plan: 'Starter', price: 79, currency: 'USD', courtsLimit: 4 });
+describe('the plan of a new facility', () => {
+  test('is an approved one, copied when the owner is let in, and the trial starts then', async () => {
+    await t.decide(`update plans set name = 'Club', price = 990.50, currency = 'EUR', interval = 'YEAR', trial_days = 30, courts_limit = 1, approved = true`);
+    // Signed up 20 days ago, and waited for approval since.
+    await t.post('/api/auth/register', newOwner(JO));
+    await t.owner.query(`update facilities set created_at = now() - interval '20 days'`);
+    expect((await t.owner.query('select * from subscriptions')).rows).toEqual([]);
+    const today = todayIn('America/Chicago');
+    expect(await t.auth.activate(JO, 'Anna Admin')).toMatchObject({ plan: { name: 'Club', trialEnds: addDays(today, 30) } });
 
-    await t.owner.query(`update plans set for_sign_ups = false`);
-    await t.owner.query(`insert into plans (name, price, currency, interval, trial_days, courts_limit, for_sign_ups, approved) values ('Club', 990.50, 'EUR', 'YEAR', 30, 1, true, true)`);
-    const after = await asOwner(t, 'sam@hilltop.example');
-    expect(await billing(after)).toMatchObject({ plan: 'Club', status: 'TRIALING', price: 990.5, currency: 'EUR', interval: 'YEAR', courtsLimit: 1 });
-    const { rows } = await t.owner.query(`select renews_on - current_date as days from subscriptions order by plan`);
-    expect(rows).toEqual([{ days: 30 }, { days: 14 }]);
-    expect(await billing(before)).toMatchObject({ plan: 'Starter', price: 79, courtsLimit: 4 });
-
-    await after.post('/api/courts', COURT);
-    expect((await after.try('POST', '/api/courts', { ...COURT, name: 'Court 2' })).json()).toMatchObject({ code: 'PLAN_LIMIT', message: 'Your plan includes 1 court. Upgrade to add more.' });
+    await t.empty();
+    await t.decide(`update plans set name = 'Club', price = 990.50, currency = 'EUR', interval = 'YEAR', trial_days = 30, courts_limit = 1, approved = true`);
+    const jo = await asOwner(t, JO);
+    expect(await billing(jo)).toMatchObject({ plan: 'Club', status: 'TRIALING', price: 990.5, currency: 'EUR', interval: 'YEAR', courtsLimit: 1, renewsOn: addDays(today, 30), trialDaysLeft: 30, ended: false });
+    await jo.post('/api/courts', COURT);
+    expect((await jo.try('POST', '/api/courts', { ...COURT, name: 'Court 2' })).json()).toMatchObject({ code: 'PLAN_LIMIT', message: 'Your plan includes 1 court. Upgrade to add more.' });
   });
 
-  test('an unapproved price is never shown; once approved, facilities get the terms as they are then, and keep them', async () => {
+  test('is none while no plan is approved: no price, no limit and no end', async () => {
     const jo = await asOwner(t, JO);
-    const waiting = await billing(jo);
-    expect(waiting).toMatchObject({ plan: 'Starter', status: 'TRIALING', courtsLimit: 4 });
-    expect(waiting).not.toHaveProperty('price');
-    expect(waiting).not.toHaveProperty('renewsOn');
-    expect(await t.jobs.planTerms()).toBe(0);
+    expect(await billing(jo)).toEqual({ status: 'NONE', ended: false, courtsUsed: 0, invoices: [] });
+    for (const name of ['1', '2', '3', '4', '5']) await jo.post('/api/courts', { ...COURT, name });
+    expect(await jo.get('/api/billing/plans')).toEqual([]);
+    // Not even by hand.
+    await expect(t.decide(`insert into subscriptions (facility_id, plan_id, plan, status, price, currency, renews_on, courts_limit, terms_fixed_at) select f.id, p.id, 'Starter', 'TRIALING', 79, 'USD', current_date + 14, 4, now() from facilities f, plans p`)).rejects.toMatchObject({ constraint: 'subscriptions_plan_approved' });
+  });
+});
 
-    // What an admin would do: edit the plan, approve it.
-    await t.owner.query(`update plans set name = 'Club', price = 120, trial_days = 30, courts_limit = 6, approved = true`);
-    expect(await t.jobs.planTerms()).toBe(1);
+describe('the terms of a facility', () => {
+  test('approving, editing or switching off a plan changes nobody: only giving it to them does', async () => {
+    const jo = await asOwner(t, JO);
+    await t.decide(`update plans set name = 'Club', price = 120, courts_limit = 6, approved = true`);
+    await t.jobs.morning();
+    expect(await billing(jo)).toMatchObject({ status: 'NONE' });
+
+    t.mails.length = 0;
+    expect(await t.billing.assign(JO, 'club', 'ACTIVE', 'Anna Admin')).toMatchObject({ plan: 'Club', price: 120 });
     const agreed = await billing(jo);
-    expect(agreed).toMatchObject({ plan: 'Club', status: 'TRIALING', price: 120, courtsLimit: 6 });
-    expect((await t.owner.query('select renews_on - current_date as days from subscriptions')).rows).toEqual([{ days: 30 }]);
+    expect(agreed).toMatchObject({ plan: 'Club', status: 'ACTIVE', price: 120, courtsLimit: 6, ended: false });
+    // The owner is told, whatever their email settings.
+    expect(await t.mailTo(JO)).toMatchObject({ subject: 'Your plan is now Club', text: expect.stringContaining('$120 per month, up to 6 courts. It renews on') as string });
 
-    // A new price, or taking the plan off offer, is for new facilities only.
-    await t.owner.query(`update plans set price = 500, courts_limit = 1, for_sign_ups = false, active = false`);
-    expect(await t.jobs.planTerms()).toBe(0);
+    await t.decide(`update plans set price = 500, courts_limit = 1, for_sign_ups = false, active = false`);
+    await t.jobs.morning();
     expect(await billing(jo)).toEqual(agreed);
+    await expect(t.billing.assign(JO, 'Club', 'ACTIVE', 'Anna Admin')).rejects.toThrow(/approved and active/);
+    expect(await t.billing.assign('nobody@club.example', 'Club', 'ACTIVE', 'Anna Admin')).toBeNull();
+  });
 
-    // Only a change to the facility's own terms reaches it, at once.
-    await t.owner.query(`update subscriptions set price = 90, courts_limit = 8, status = 'ACTIVE'`);
-    expect(await billing(jo)).toMatchObject({ price: 90, courtsLimit: 8, status: 'ACTIVE' });
+  test('every change is written down with who made it, also one made by hand, and cannot be erased', async () => {
+    await t.decide(`update plans set approved = true`, [], 'Ben Boss');
+    await asOwner(t, JO);
+    await t.billing.assign(JO, 'Starter', 'ACTIVE', 'Anna Admin');
+    await t.decide(`update subscriptions set price = 60`, [], 'Ben Boss');
+    expect(await changes()).toMatchObject([
+      { actor: 'Owner approval', before: null, after: { plan: 'Starter', status: 'TRIALING', price: 79 } },
+      { actor: 'Anna Admin', before: { status: 'TRIALING' }, after: { status: 'ACTIVE', price: 79 } },
+      { actor: 'Ben Boss', before: { price: 79 }, after: { price: 60 } },
+    ]);
+    expect(await changes('plans')).toMatchObject([{ actor: 'Ben Boss', before: { approved: false }, after: { approved: true } }]);
+
+    for (const change of ['update subscriptions set price = 1', 'update plans set price = 1', 'delete from subscriptions']) await expect(t.owner.query(change)).rejects.toThrow(/Say who changes/);
+    for (const change of ['update billing_changes set actor = null', 'delete from billing_changes']) await expect(t.owner.query(change)).rejects.toThrow(/never changed or deleted/);
+    // A save that changes nothing is not a change.
+    await t.owner.query('update subscriptions set price = price');
+    expect(await changes()).toHaveLength(3);
   });
 
   test('a plan that facilities sign up to cannot be switched off, and one in use cannot be deleted', async () => {
+    await t.decide(`update plans set approved = true`);
     await asOwner(t, JO);
-    await expect(t.owner.query(`update plans set active = false`)).rejects.toMatchObject({ code: '23514' });
-    await expect(t.owner.query(`delete from plans`)).rejects.toMatchObject({ constraint: 'subscriptions_plan_id_plans_id_fk' });
-  });
-
-  test('there is at most one, and without one nobody is half signed up', async () => {
-    await expect(t.owner.query(`insert into plans (name, price, currency, trial_days, courts_limit, for_sign_ups) values ('Other', 1, 'USD', 1, 1, true)`)).rejects.toMatchObject({ code: '23505' });
-    await t.owner.query(`update plans set for_sign_ups = false`);
-    expect((await t.post('/api/auth/register', newOwner(JO))).status).toBe(500);
-    expect((await t.owner.query('select (select count(*)::int from users) as users, (select count(*)::int from facilities) as facilities')).rows).toEqual([{ users: 0, facilities: 0 }]);
-    expect(t.logs.join()).toContain('No plan is marked for sign-ups');
+    await expect(t.decide(`update plans set active = false`)).rejects.toMatchObject({ code: '23514' });
+    await expect(t.decide(`delete from plans`)).rejects.toMatchObject({ constraint: 'subscriptions_plan_id_plans_id_fk' });
+    await expect(t.decide(`insert into plans (name, price, currency, trial_days, courts_limit, for_sign_ups) values ('Other', 1, 'USD', 1, 1, true)`)).rejects.toMatchObject({ code: '23505' });
   });
 });
 

@@ -8,7 +8,7 @@ Which screen of the web app does what, through which endpoint, with which tables
 
 | Screen | Action | Data | Endpoint | Tables |
 | --- | --- | --- | --- | --- |
-| Get started (`/request-demo`) | Sign up | Form: name, facility, city, phone, email, number of courts, note. Added: time zone, currency | `POST /api/auth/register` | `plans`, writes `facilities`, `users`, `facility_hours`, `subscriptions`, `user_tokens` |
+| Get started (`/request-demo`) | Sign up | Form: name, facility, city, phone, email, number of courts, note. Added: time zone, currency | `POST /api/auth/register` | writes `facilities`, `users`, `facility_hours`, `user_tokens` |
 | | "Send again" | Email | `POST /api/auth/resend-verification` | `users`, writes `user_tokens` |
 | Book a demo, Get a quote (`/request-demo?intent=demo`, `quote`) | Send the request | The same form | `POST /api/leads` | writes `leads` |
 | Confirm email (`/verify-email`) | Open the emailed link | Token | `POST /api/auth/verify-email` | writes `users`, `user_tokens` |
@@ -49,12 +49,15 @@ Which screen of the web app does what, through which endpoint, with which tables
 | | See the price | Court, start, end, discount | `POST /api/bookings/quote` | `courts`, `pricing_rules`, `discounts` |
 | | Book | Form: customer, court, start, end, discount, notes | `POST /api/bookings` | writes `bookings`, `booking_events`, `notifications`, `discounts` (uses), `facilities` (booking number) |
 | Booking | Show it with history and payments | | `GET /api/bookings/:id` | `bookings`, `booking_events`, `payments` |
-| | Cancel | Reason, refund yes or no | `POST /api/bookings/:id/cancel` | writes `bookings`, `booking_events`, `notifications`, `opportunities` |
+| | Cancel | Reason, and what happens to what was paid | `POST /api/bookings/:id/cancel` | writes `bookings`, `booking_events`, `booking_adjustments`, `notifications`, `opportunities` |
 | | Completed, no-show, undo | Status | `POST /api/bookings/:id/status` | writes `bookings`, `booking_events` |
 | | Record a payment | See Payments | `POST /api/payments` | see Payments |
 | | Send a payment reminder | | `POST /api/bookings/:id/payment-reminders` | `customers`, writes `booking_events`, `rate_limits` |
+| | Record a refund | Amount, method, note | `POST /api/bookings/:id/refunds` | writes `bookings`, `booking_events`, `booking_adjustments` |
+| | Keep a refund as credit | Amount, the customer agrees, note | `POST /api/bookings/:id/credits` | writes `bookings`, `booking_events`, `booking_adjustments`, `customer_credits` |
+| | Pay with credit | Amount | `POST /api/bookings/:id/credit-payments` | writes `payments`, `credit_uses`, `customer_credits`, `bookings`, `booking_events` |
 | Edit booking | Change customer or notes | Customer, notes | `PATCH /api/bookings/:id` | writes `bookings`, `booking_events` |
-| Reschedule | Move it | Court, start, end | `POST /api/bookings/quote`, `POST /api/bookings/:id/reschedule` | writes `bookings`, `booking_events` |
+| Reschedule | Move it | Court, start, end | `POST /api/bookings/quote`, `POST /api/bookings/:id/reschedule` | writes `bookings`, `booking_events`, `booking_adjustments` |
 
 ## Courts
 
@@ -73,6 +76,7 @@ Which screen of the web app does what, through which endpoint, with which tables
 | --- | --- | --- | --- | --- |
 | Customers | List, filter, sort, search | Text, filter, order | `GET /api/customers` | `customers`, `bookings` |
 | Customer | Show with totals, last bookings and payments | | `GET /api/customers/:id`, `GET /api/bookings?customerId=`, `GET /api/payments?customerId=` | `customers`, `customer_notes`, `bookings`, `payments` |
+| | See credit: balance, source and use | | `GET /api/customers/:id/credits` | `customer_credits`, `credit_uses`, `bookings` |
 | | Add or delete a note | Text | `POST /api/customers/:id/notes`, `DELETE /api/customers/:id/notes/:noteId` | writes `customer_notes` |
 | | Activate, deactivate | Status | `PATCH /api/customers/:id` | writes `customers` |
 | | Delete | | `DELETE /api/customers/:id` | deletes from `customers`, `customer_notes` |
@@ -111,7 +115,10 @@ Which screen of the web app does what, through which endpoint, with which tables
 | Notification | Show, mark read or unread | | `GET /api/notifications/:id`, `POST /api/notifications/:id/read`, `/unread` | writes `notifications` |
 | Profile | Save | Form: first name, last name, email, phone | `PATCH /api/me` | writes `users`, and `user_tokens` for a new email |
 | Notification settings | Save | Each switch, and how long before a game | `GET`, `PUT /api/me/notification-preferences` | writes `notification_preferences` |
-| Billing | Show the facility's own terms and invoices. No price until the plan is approved | | `GET /api/billing/subscription` | `subscriptions`, `invoices`, `courts` |
+| Billing | Show the facility's own terms and invoices | | `GET /api/billing/subscription` | `subscriptions`, `plan_requests`, `invoices`, `courts` |
+| | Ask to renew, or for another plan | Plan | `GET /api/billing/plans`, `POST /api/billing/requests` | `plans`, writes `plan_requests` |
+| Settings, Billing after the end | Download everything | | `GET /api/export` | reads every table of the facility |
+| Every page | Notice near and after the end of a trial or a plan | | `GET /api/billing/subscription` | `subscriptions` |
 | Settings, More | Links to the above. The theme is kept in the browser | | | |
 
 ## In the demo, but not in the backend

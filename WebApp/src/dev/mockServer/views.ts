@@ -10,6 +10,7 @@ import type {
   CourtAvailability,
   CourtSummary,
   Customer,
+  CustomerCredits,
   CustomerDetail,
   OutstandingBalance,
   Payment,
@@ -18,7 +19,7 @@ import type {
 } from '@/domain/types';
 import type { FacilityDashboard } from '@/features/dashboard/types/facilityDashboard.types';
 
-import { db, type StoredBooking, type StoredCustomer, type StoredPayment } from './db';
+import { db, type StoredBooking, type StoredCredit, type StoredCustomer, type StoredPayment } from './db';
 import { quote } from './pricing';
 import { clockOf, dateOf, minutesOf, naive, nowNaive, overlaps, round2, toEpoch, weekdayOf } from './util';
 
@@ -47,9 +48,14 @@ export function bookingView(b: StoredBooking): Booking {
   const total = round2(b.price - b.discountAmount);
   const paid = round2(paidFor(b.id));
   const cancelled = b.status === 'CANCELLED';
-  const outstanding = cancelled ? 0 : round2(Math.max(0, total - paid));
+  const refunded = b.refunded ?? 0;
+  const credited = b.credited ?? 0;
+  const held = round2(paid - refunded - credited);
+  const outstanding = cancelled ? 0 : round2(Math.max(0, total - held));
+  const refundDue = round2(Math.max(0, held - (b.cancelCharge ?? total)));
   let paymentStatus: PaymentStatus = paid <= 0 ? 'UNPAID' : outstanding > 0 ? 'PARTIALLY_PAID' : 'PAID';
-  if (cancelled && b.refunded && paid > 0) paymentStatus = 'REFUNDED';
+  if (paid > 0 && held <= 0) paymentStatus = credited > 0 ? 'CREDITED' : 'REFUNDED';
+  if (refundDue > 0) paymentStatus = 'REFUND_DUE';
   const customer = customerOf(b.customerId);
   return {
     id: b.id,
@@ -68,6 +74,9 @@ export function bookingView(b: StoredBooking): Booking {
     discountName: b.discountName,
     total,
     paid,
+    refunded,
+    credited,
+    refundDue,
     outstanding,
     notes: b.notes,
     cancelReason: b.cancelReason,
@@ -77,13 +86,43 @@ export function bookingView(b: StoredBooking): Booking {
 
 export function paymentView(p: StoredPayment): Payment {
   const booking = db.bookings.find((b) => b.id === p.bookingId);
-  return { ...p, bookingReference: booking?.reference ?? '', customerName: customerOf(p.customerId)?.name ?? 'Deleted customer' };
+  const money = booking && bookingView(booking);
+  return { ...p, bookingReference: booking?.reference ?? '', bookingRefunded: money?.refunded ?? 0, bookingCredited: money?.credited ?? 0, bookingRefundDue: money?.refundDue ?? 0, customerName: customerOf(p.customerId)?.name ?? 'Deleted customer' };
 }
+
+/** What is left of one credit, and of all a customer has. */
+export const creditLeft = (c: StoredCredit) => round2(c.amount - c.uses.reduce((s, u) => s + u.amount, 0));
+export const creditBalance = (customerId: string) => round2(db.credits.filter((c) => c.customerId === customerId).reduce((s, c) => s + creditLeft(c), 0));
+
+const referenceOf = (bookingId?: string) => db.bookings.find((b) => b.id === bookingId)?.reference ?? '';
+
+export function creditsView(customerId: string): CustomerCredits {
+  const credits = db.credits.filter((c) => c.customerId === customerId).reverse();
+  return {
+    balance: creditBalance(customerId),
+    credits: credits.map((c) => ({
+      ...{ id: c.id, amount: c.amount, bookingId: c.bookingId, at: c.at, recordedBy: c.recordedBy },
+      used: round2(c.amount - creditLeft(c)),
+      remaining: creditLeft(c),
+      bookingReference: referenceOf(c.bookingId),
+      uses: c.uses.map((u) => {
+        const bookingId = db.payments.find((p) => p.id === u.paymentId)?.bookingId ?? '';
+        return { ...u, bookingId, bookingReference: referenceOf(bookingId) };
+      }),
+    })),
+  };
+}
+
+/** The bookings a payment with credit was first paid for. */
+export const creditSources = (paymentId: string) =>
+  db.credits.flatMap((c) => c.uses.filter((u) => u.paymentId === paymentId).map((u) => ({ bookingId: c.bookingId, bookingReference: referenceOf(c.bookingId), amount: u.amount })));
 
 export function bookingDetailView(b: StoredBooking): BookingDetail {
   return {
     ...bookingView(b),
     history: [...b.history].sort((x, y) => toEpoch(y.at) - toEpoch(x.at)),
+    adjustments: [...(b.adjustments ?? [])].reverse(),
+    customerCredit: creditBalance(b.customerId),
     payments: db.payments.filter((p) => p.bookingId === b.id).map(paymentView).sort((x, y) => toEpoch(y.receivedAt) - toEpoch(x.receivedAt)),
   };
 }
@@ -93,7 +132,8 @@ export function customerView(c: StoredCustomer): Customer {
   const live = mine.filter((b) => b.status !== 'CANCELLED').map(bookingView);
   // Balances count bookings up to today; future games are usually paid at the venue.
   const due = live.filter((b) => dateOf(b.startAt) <= today());
-  const spent = db.payments.filter((p) => p.customerId === c.id).reduce((s, p) => s + p.amount, 0);
+  // Paid, less what was given back or became credit. What that credit pays for counts there.
+  const spent = db.payments.filter((p) => p.customerId === c.id).reduce((s, p) => s + p.amount, 0) - mine.reduce((s, b) => s + (b.refunded ?? 0) + (b.credited ?? 0), 0);
   const last = [...mine].sort((a, b) => toEpoch(b.startAt) - toEpoch(a.startAt))[0];
   return {
     id: c.id,
@@ -118,6 +158,7 @@ export function customerDetailView(c: StoredCustomer): CustomerDetail {
     notes: [...c.notes].sort((a, b) => toEpoch(b.createdAt) - toEpoch(a.createdAt)),
     cancellations: mine.filter((b) => b.status === 'CANCELLED').length,
     noShows: mine.filter((b) => b.status === 'NO_SHOW').length,
+    credit: creditBalance(c.id),
   };
 }
 
@@ -211,7 +252,7 @@ export function outstandingBalances(): OutstandingBalance[] {
       startAt: b.startAt,
       endAt: b.endAt,
       total: b.total,
-      paid: b.paid,
+      paid: round2(b.paid - b.refunded - b.credited),
       outstanding: b.outstanding,
       paymentStatus: b.paymentStatus,
       daysOverdue: Math.max(0, daysBetween(dateOf(b.startAt), t)),

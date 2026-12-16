@@ -44,7 +44,7 @@ You need Node.js 22.12 or newer and PostgreSQL. It was tested with PostgreSQL 17
 2. Approve the owner:
 
    ```bash
-   npm run owner:activate -- you@example.com
+   npm run owner:activate -- you@example.com "Your name"
    ```
 
 3. Open the link in the email "Your SportVenue account is active", choose a password and log in.
@@ -55,7 +55,7 @@ Every owner is approved this way until an admin screen exists. Their request is 
 
 ### Plans and opportunity rules
 
-The plan for new facilities and the limits for opportunities are in the tables `plans` and `opportunity_rules`. **They start with values from the demo, marked `approved = false`.** Decide on them before launch: [Business settings](docs/architecture.md#business-settings) shows how to change them.
+The plan for new facilities and the limits for opportunities are in the tables `plans` and `opportunity_rules`. **They start with values from the demo, marked `approved = false`.** Until a plan is approved, new facilities get none: they have no limits and no trial that ends. Decide on them before launch: [Business settings](docs/architecture.md#business-settings) shows how to change them.
 
 ## Commands
 
@@ -70,8 +70,10 @@ The plan for new facilities and the limits for opportunities are in the tables `
 | `npm run db:check` | Checks that the migration files are consistent |
 | `npm run db:migrate` | Applies new migrations |
 | `npm run db:migrate:deploy` | The same, from the compiled code, for production |
-| `npm run owner:activate -- EMAIL` | Approves an owner who signed up, and emails them a link to choose a password |
-| `npm run owner:activate:deploy -- EMAIL` | The same, from the compiled code, for production |
+| `npm run owner:activate -- EMAIL "Your name"` | Approves an owner who signed up, starts their trial and emails them a link to choose a password |
+| `npm run plan:renew -- EMAIL "Your name"` | Renews a facility on the terms it has, once its payment has arrived. Also turns a trial into the paid plan |
+| `npm run plan:assign -- EMAIL "Plan" active "Your name"` | Gives a facility a plan with the terms that plan has now. `trial` instead of `active` starts a new trial |
+| `owner:activate:deploy`, `plan:renew:deploy`, `plan:assign:deploy` | The same, from the compiled code, for production |
 
 ### Change the schema
 
@@ -168,11 +170,15 @@ Every one of these works on the signed-in owner's own facility. An id that belon
 | `GET`, `PATCH`, `DELETE /api/customers/:id` | One customer. `PATCH {"status"}` alone activates or deactivates | `409` `HAS_BOOKINGS` on delete |
 | `POST /api/customers/:id/notes`, `DELETE /api/customers/:id/notes/:noteId` | Notes | |
 | `GET /api/bookings?from=&to=&courtId=&customerId=&status=&q=&order=` | Bookings, in pages | |
-| `POST /api/bookings/quote` | The price of a slot, with or without a discount. Saves nothing | |
+| `POST /api/bookings/quote` | The price of a slot, with or without a discount. With `bookingId`, what moving that booking there would cost, and what would then be owed or due back. Saves nothing | |
 | `POST /api/bookings` | Books a slot. The server works out the price | `409` `SLOT_TAKEN`, `COURT_UNAVAILABLE` |
-| `GET`, `PATCH /api/bookings/:id` | One booking with its history and payments. `PATCH` changes the customer or the notes | `409` |
+| `GET`, `PATCH /api/bookings/:id` | One booking with its history, payments and adjustments. `PATCH` changes the customer or the notes | `409` |
 | `POST /api/bookings/:id/reschedule` | Moves it and prices it again | `409` `SLOT_TAKEN`, `COURT_UNAVAILABLE` |
-| `POST /api/bookings/:id/cancel` | Frees the slot. `refund` only records that the money was given back | `409` |
+| `POST /api/bookings/:id/cancel` | Frees the slot. `payment` says what happens to what was paid: `KEEP`, `REFUNDED` (already given back) or `DUE` | `409` |
+| `POST /api/bookings/:id/refunds` | Records that money was given back, up to `refundDue`. Sends nothing | `409` `NOTHING_DUE` |
+| `POST /api/bookings/:id/credits` | Turns what is due back into credit. Needs `agreed: true` | `409` `NOTHING_DUE` |
+| `POST /api/bookings/:id/credit-payments` | Pays with the customer's credit, the oldest first | `409` `NO_CREDIT` |
+| `GET /api/customers/:id/credits` | The balance, and each credit with its source and what it paid for | |
 | `POST /api/bookings/:id/status` | `COMPLETED`, `NO_SHOW` or `CONFIRMED` | `409` |
 | `POST /api/bookings/:id/payment-reminders` | Emails the customer what they owe | `409` `ALREADY_PAID`, `NO_EMAIL`; `503` `MAIL_UNAVAILABLE` |
 | `GET`, `POST /api/payments`, `GET /api/payments/:id` | Payments received. `POST` records one, up to the balance | `409` on a cancelled booking |
@@ -185,7 +191,10 @@ Every one of these works on the signed-in owner's own facility. An id that belon
 | `POST /api/opportunities/:id/start`, `/resolve`, `/dismiss`, `/reopen` | Moves one along, with an optional `note` | `409` |
 | `GET /api/notifications?filter=&type=`, `GET /api/notifications/:id`, `GET /api/notifications/unread-count` | The notification list | |
 | `POST /api/notifications/:id/read`, `/unread`, `POST /api/notifications/read-all` | Marks them | |
-| `GET /api/billing/subscription` | The plan, courts used and invoices. Read only | |
+| `GET /api/billing/subscription` | The facility's terms, whether they have `ended`, courts used and invoices | |
+| `GET /api/billing/plans` | Approved plans that are on offer | |
+| `GET /api/export` | Everything the facility has, as a ZIP of CSV files. At most 10 an hour | |
+| `POST /api/billing/requests` | Asks to renew (no `planId`) or for another plan. Changes nothing by itself | |
 | `GET`, `POST /api/help/chats`, `GET`, `DELETE /api/help/chats/:id`, `POST /api/help/chats/:id/messages` | The help assistant's history, at most 10 chats for each owner | `409` `HELP_CHAT_LIMIT` |
 
 Lists in pages answer `{ items, nextCursor, total }`. Pass `nextCursor` back as `cursor` for the next page. `limit` is at most 100.
@@ -198,6 +207,8 @@ Errors look like this. `fieldErrors` comes only with a `422`.
 { "code": "VALIDATION", "message": "Enter a valid email address.", "fieldErrors": { "email": "Enter a valid email address." } }
 ```
 
+Once a trial or a plan is over, most requests that change something answer `403` `PLAN_ENDED`: see [architecture.md](docs/architecture.md#when-a-trial-or-a-plan-ends).
+
 Any endpoint can also answer `400` (unreadable request), `403` `ORIGIN_NOT_ALLOWED`, `404`, `413` (over 16 KB), `415` (not JSON), `422`, `429` `RATE_LIMITED` (with `Retry-After`), `500` or `503`. Without a session, every address that is not in the first table answers `401`.
 
 Passwords need 8 to 128 characters, with at least one letter and one number.
@@ -208,9 +219,8 @@ The server runs them itself, once a minute. There is nothing to install, and sev
 
 | Job | When | What it does |
 | --- | --- | --- |
-| Plan terms | Every minute | Gives facilities that signed up before their plan was approved its terms |
 | Booking reminders | Every minute | Tells the owner about games that start within the time they chose |
-| Morning run | Once a day for each facility, from 6 AM on its own clock | Looks for opportunities, points out unpaid balances and sends the daily summary |
+| Morning run | Once a day for each facility, from 6 AM on its own clock | Announces the end of a trial and the renewal of a plan, looks for opportunities, points out unpaid balances and sends the daily summary |
 
 [architecture.md](docs/architecture.md#scheduled-jobs) has the rules.
 

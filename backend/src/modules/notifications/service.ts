@@ -29,12 +29,12 @@ export function createNotificationService({ config, db, mailer, background }: De
     return notification;
   }
 
-  /** Emails the owner if they switched on both email and this kind of news. */
-  async function email(facilityId: string, setting: EmailSetting, { title, body, path }: { title: string; body: string; path: string }) {
+  /** Emails the owner if they switched on both email and this kind of news. 'always' is for what they must know about their own account. */
+  async function email(facilityId: string, setting: EmailSetting | 'always', { title, body, path }: { title: string; body: string; path: string }) {
     const recipient = await repository.findRecipient(db, facilityId);
-    if (!recipient?.preferences.email || !recipient.preferences[setting]) return;
+    if (!recipient || (setting !== 'always' && !(recipient.preferences.email && recipient.preferences[setting]))) return;
     const url = (to: string) => new URL(to, config.webOrigin).toString();
-    await mailer.send(recipient.email, ownerNotice({ title, body, link: url(path), settingsLink: url('/settings/notifications') }));
+    await mailer.send(recipient.email, ownerNotice({ title, body, link: url(path), settingsLink: setting === 'always' ? undefined : url('/settings/notifications') }));
   }
 
   return {

@@ -24,6 +24,7 @@ import { SegmentedControl } from '@/ui/Tabs';
 import { useToast } from '@/ui/Toast';
 
 import { accountService, usePreferences, useSavePreferences } from '../api';
+import { ExportData } from '../components/ExportData';
 import { SettingsLayout } from '../components/SettingsLayout';
 
 /* ------------------------------------------------------------------ general */
@@ -59,6 +60,11 @@ export function SettingsScreen() {
                 { value: 'dark', label: 'Dark' },
               ]}
             />
+          </div>
+        </FormSection>
+        <FormSection title="Your data" description="Everything your facility has in SportVenue, as files a spreadsheet can open: bookings, payments, refunds, customers, courts and prices. Keep the file safe, because it has your customers' details.">
+          <div>
+            <ExportData />
           </div>
         </FormSection>
         <FormSection title="Privacy and legal" description="How SportVenue handles your data, and what it stores on this device.">

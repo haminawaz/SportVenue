@@ -7,6 +7,7 @@ import { PAYMENT_METHOD } from '@/domain/labels';
 import { useBookings } from '@/features/bookings/api';
 import { bookingColumns, bookingRowLabel } from '@/features/bookings/components/bookingColumns';
 import { usePayments } from '@/features/payments/api';
+import { PaymentAmount } from '@/features/payments/components/PaymentAmount';
 import { formatDayAndTime } from '@/lib/datetime';
 import { useFormat } from '@/lib/format';
 import { useRouteParam } from '@/navigation/params';
@@ -18,6 +19,7 @@ import { Page, PageHeader } from '@/ui/Page';
 import { StatCard, StatGrid } from '@/ui/StatCard';
 
 import { useCustomer } from '../api';
+import { CustomerCredit } from '../components/CustomerCredit';
 
 /** Every booking a customer has made, newest first. */
 export function CustomerBookingsScreen() {
@@ -65,6 +67,7 @@ export function CustomerPaymentsScreen() {
           <StatCard icon={Receipt} label="Still owed" value={f.tileMoney(c.outstanding)} valueA11y={f.moneyA11y(c.outstanding)} tint={c.outstanding > 0 ? 'warning' : 'surface'} />
         </StatGrid>
       )}
+      <CustomerCredit customerId={id} />
       <Card padded={false}>
         <InfiniteTable
           query={query}
@@ -78,7 +81,7 @@ export function CustomerPaymentsScreen() {
             { key: 'booking', header: 'Booking', cell: (p) => <span className="text-text-muted">{p.bookingReference}</span> },
             { key: 'method', header: 'Method', hideBelow: 'sm', cell: (p) => PAYMENT_METHOD[p.method].label },
             { key: 'by', header: 'Recorded by', hideBelow: 'lg', cell: (p) => <span className="text-text-muted">{p.recordedBy}</span> },
-            { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <span className="t-text-strong">{f.money(p.amount)}</span> },
+            { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <PaymentAmount payment={p} /> },
           ]}
           empty={<EmptyState icon={Receipt} title="No payments yet" message="Payments recorded against this customer's bookings appear here." />}
         />

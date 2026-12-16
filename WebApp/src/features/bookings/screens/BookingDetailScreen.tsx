@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowsLeftRight, Bell, CalendarX, CheckCircle, NotePencil, Phone, Receipt, User, UserMinus } from '@phosphor-icons/react';
+import { ArrowsLeftRight, ArrowUUpLeft, Bell, CalendarX, CheckCircle, NotePencil, Phone, Receipt, Ticket, User, UserMinus } from '@phosphor-icons/react';
 
-import { BOOKING_STATUS, CANCEL_REASONS, PAYMENT_METHOD, PAYMENT_STATUS } from '@/domain/labels';
+import { BOOKING_STATUS, CANCEL_REASONS, PAYMENT_METHOD, PAYMENT_METHODS, PAYMENT_STATUS } from '@/domain/labels';
 import type { BookingDetail, PaymentMethod } from '@/domain/types';
 import { useRecordPayment } from '@/features/payments/api';
 import { facilityWallClock, formatCalendarDate, formatDayAndTime, formatTime, formatTimeRange, minutesBetweenLocal, nowLocalIn } from '@/lib/datetime';
@@ -19,14 +19,18 @@ import { Button } from '@/ui/Button';
 import { Card, CardHeader } from '@/ui/Card';
 import { DataTable } from '@/ui/DataTable';
 import { ConfirmDialog } from '@/ui/Dialogs';
-import { SelectField, SwitchRow } from '@/ui/Fields';
+import { SelectField } from '@/ui/Fields';
 import { Menu, type MenuAction } from '@/ui/Menu';
 import { DetailLayout, Page, PageHeader } from '@/ui/Page';
 import { DescriptionList, Notice, QueryView } from '@/ui/States';
 import { StatusBadge } from '@/ui/StatusBadge';
 import { Timeline } from '@/ui/Timeline';
 
-import { useBooking, useCancelBooking, useSendReminder, useSetBookingStatus } from '../api';
+import { useBooking, useCancelBooking, useSendReminder, useSetBookingStatus, type CancelInput } from '../api';
+import { KeepAsCreditDialog, UseCreditDialog } from '../components/CreditDialogs';
+import { RefundDialog } from '../components/RefundDialog';
+
+const ADJUSTMENT = { REFUND_DUE: 'Due back', USED: 'Used', REFUNDED: 'Given back', CREDITED: 'Kept as credit' } as const;
 
 export function BookingDetailScreen() {
   const id = useRouteParam('id');
@@ -46,10 +50,10 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
   const f = useFormat();
   const tz = f.timeZone;
 
-  const [dialog, setDialog] = useState<'cancel' | 'paid' | 'noShow' | null>(null);
+  const [dialog, setDialog] = useState<'cancel' | 'paid' | 'noShow' | 'refund' | 'credit' | 'useCredit' | null>(null);
   const [reason, setReason] = useState<string | undefined>();
   const [reasonError, setReasonError] = useState<string>();
-  const [refund, setRefund] = useState(false);
+  const [payment, setPayment] = useState<CancelInput['payment']>('KEEP');
   const [method, setMethod] = useState<PaymentMethod>('CASH');
 
   const cancel = useCancelBooking(b.id);
@@ -64,10 +68,15 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
   const open = b.status === 'CONFIRMED' || b.status === 'PENDING';
   const started = b.startAt.slice(0, 16) <= nowLocalIn(tz).slice(0, 16);
   const owes = b.outstanding > 0;
+  const dueBack = b.refundDue > 0;
+  const held = Math.round((b.paid - b.refunded - b.credited) * 100) / 100;
+  const canUseCredit = owes && b.customerCredit > 0;
   const time = formatTimeRange(b.startAt, b.endAt, tz);
 
   const more: MenuAction[] = [];
   if (owes) more.push({ key: 'paid', label: 'Mark as paid', icon: CheckCircle, onSelect: () => setDialog('paid') });
+  if (dueBack) more.push({ key: 'refund', label: 'Record a refund', icon: ArrowUUpLeft, onSelect: () => setDialog('refund') });
+  if (dueBack) more.push({ key: 'credit', label: 'Keep as customer credit', icon: Ticket, onSelect: () => setDialog('credit') });
   if (owes) more.push({ key: 'remind', label: 'Send payment reminder', icon: Bell, onSelect: () => remind.mutate(b.id) });
   if (open && started) more.push({ key: 'done', label: 'Mark as completed', icon: CheckCircle, onSelect: () => setStatus.mutate('COMPLETED') });
   if (open && started) more.push({ key: 'noShow', label: 'Mark as no-show', icon: UserMinus, onSelect: () => setDialog('noShow') });
@@ -82,7 +91,7 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
         meta={
           <div className="flex flex-wrap gap-1.5">
             <StatusBadge label={status.label} tone={status.tone} />
-            {(b.status !== 'CANCELLED' || b.paymentStatus === 'REFUNDED') && <StatusBadge label={pay.label} tone={pay.tone} />}
+            {(b.status !== 'CANCELLED' || b.paymentStatus === 'REFUNDED' || b.paymentStatus === 'CREDITED' || dueBack) && <StatusBadge label={pay.label} tone={pay.tone} />}
           </div>
         }
         description={`${b.reference} · ${b.courtName} · ${time} · ${formatDuration(duration)}`}
@@ -111,9 +120,29 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
                     b.discountAmount > 0 && { label: b.discountName ?? 'Discount', value: <span className="text-accent">-{f.money(b.discountAmount)}</span> },
                     { label: 'Total', value: <span className="t-text-strong">{f.money(b.total)}</span> },
                     { label: 'Paid', value: f.money(b.paid) },
+                    b.refunded > 0 && { label: 'Given back', value: <>-{f.money(b.refunded)}</> },
+                    b.credited > 0 && { label: 'Kept as credit', value: <>-{f.money(b.credited)}</> },
+                    dueBack && { label: 'Due back to the customer', value: <span className="t-text-strong text-warning">{f.money(b.refundDue)}</span> },
                   ]}
                 />
-                {b.status !== 'CANCELLED' && (
+                {dueBack && (
+                  <div className="flex flex-col gap-3 rounded-card bg-warning-soft p-4">
+                    <AppText variant="label" tone="muted">
+                      Refund due
+                    </AppText>
+                    <AppText variant="stat" numeric tone="warning" aria-label={f.moneyA11y(b.refundDue)}>
+                      {f.money(b.refundDue)}
+                    </AppText>
+                    <AppText variant="small" tone="muted">
+                      {b.customerName} paid more than this booking now costs. Give it back, or keep it as credit for a later booking if they agree. SportVenue does not send money.
+                    </AppText>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="secondary" label="Record refund" icon={ArrowUUpLeft} onPress={() => setDialog('refund')} />
+                      <Button size="sm" variant="secondary" label="Keep as credit" icon={Ticket} onPress={() => setDialog('credit')} />
+                    </div>
+                  </div>
+                )}
+                {!dueBack && b.status !== 'CANCELLED' && (
                   <div className={owes ? 'flex flex-col gap-3 rounded-card bg-warning-soft p-4' : 'flex flex-col gap-3 rounded-card bg-accent-soft p-4'}>
                     <AppText variant="label" tone="muted">
                       {owes ? 'Still to pay' : 'Nothing to pay'}
@@ -123,6 +152,7 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
                     </AppText>
                     {owes && (
                       <div className="flex flex-wrap gap-2">
+                        {canUseCredit && <Button size="sm" variant="secondary" label={`Use credit (${f.money(b.customerCredit)})`} icon={Ticket} onPress={() => setDialog('useCredit')} />}
                         <Button size="sm" variant="secondary" label="Mark as paid" icon={CheckCircle} onPress={() => setDialog('paid')} />
                         <Button size="sm" variant="ghost" label="Remind" icon={Bell} loading={remind.isPending} onPress={() => remind.mutate(b.id)} aria-label={`Remind ${b.customerName} to pay`} />
                       </div>
@@ -146,6 +176,34 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
                     { key: 'method', header: 'Method', cell: (p) => PAYMENT_METHOD[p.method].label },
                     { key: 'by', header: 'Recorded by', hideBelow: 'md', cell: (p) => <span className="text-text-muted">{p.recordedBy}</span> },
                     { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <span className="t-text-strong">{f.money(p.amount)}</span> },
+                  ]}
+                />
+              </Card>
+            )}
+
+            {b.adjustments.length > 0 && (
+              <Card padded={false}>
+                <CardHeader title="Adjustments" count={b.adjustments.length} />
+                <DataTable
+                  caption="Adjustments to what was paid"
+                  rows={b.adjustments}
+                  rowKey={(a) => a.id}
+                  dense
+                  columns={[
+                    {
+                      key: 'what',
+                      header: 'What happened',
+                      primary: true,
+                      cell: (a) => (
+                        <span className="flex flex-col">
+                          <span>{a.description}</span>
+                          <span className="t-small text-text-muted">{[formatDayAndTime(a.at, tz, f.today()), a.method && PAYMENT_METHOD[a.method].label, a.note].filter(Boolean).join(' · ')}</span>
+                        </span>
+                      ),
+                    },
+                    { key: 'by', header: 'Recorded by', hideBelow: 'md', cell: (a) => <span className="text-text-muted">{a.recordedBy}</span> },
+                    { key: 'kind', header: 'Effect', hideBelow: 'sm', cell: (a) => <span className="whitespace-nowrap">{ADJUSTMENT[a.kind]}</span> },
+                    { key: 'amount', header: 'Amount', align: 'right', cell: (a) => <span className="t-text-strong">{f.money(a.amount)}</span> },
                   ]}
                 />
               </Card>
@@ -226,7 +284,7 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
             setReasonError('Choose a reason.');
             return;
           }
-          cancel.mutate({ reason, refund }, { onSuccess: () => setDialog(null) });
+          cancel.mutate({ reason, payment: held > 0 ? payment : 'KEEP' }, { onSuccess: () => setDialog(null) });
         }}
       >
         <SelectField
@@ -239,8 +297,24 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
             setReasonError(undefined);
           }}
         />
-        {b.paid > 0 && <SwitchRow label="Mark payment as refunded" description={`${f.money(b.paid)} was paid. Turn on once you've returned it.`} value={refund} onChange={setRefund} />}
+        {held > 0 && (
+          <SelectField
+            label={`What happens to the ${f.money(held)} paid?`}
+            value={payment}
+            options={[
+              { value: 'KEEP', label: dueBack ? `Keep ${f.money(held - b.refundDue)}; ${f.money(b.refundDue)} stays due back` : 'The facility keeps it' },
+              { value: 'DUE', label: 'All of it is due back, or becomes credit' },
+              { value: 'REFUNDED', label: 'I have already given it all back' },
+            ]}
+            onChange={setPayment}
+            helper="SportVenue does not send money."
+          />
+        )}
       </ConfirmDialog>
+
+      {dialog === 'refund' && <RefundDialog booking={b} onClose={() => setDialog(null)} />}
+      {dialog === 'credit' && <KeepAsCreditDialog booking={b} onClose={() => setDialog(null)} />}
+      {dialog === 'useCredit' && <UseCreditDialog booking={b} onClose={() => setDialog(null)} />}
 
       <ConfirmDialog
         visible={dialog === 'paid'}
@@ -252,7 +326,7 @@ function BookingBody({ booking: b }: { booking: BookingDetail }) {
         onCancel={() => setDialog(null)}
         onConfirm={() => record.mutate({ bookingId: b.id, amount: b.outstanding, method }, { onSuccess: () => setDialog(null) })}
       >
-        <SelectField label="Paid by" value={method} options={(Object.keys(PAYMENT_METHOD) as PaymentMethod[]).map((m) => ({ value: m, label: PAYMENT_METHOD[m].label }))} onChange={setMethod} />
+        <SelectField label="Paid by" value={method} options={PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD[m].label }))} onChange={setMethod} />
       </ConfirmDialog>
 
       <ConfirmDialog

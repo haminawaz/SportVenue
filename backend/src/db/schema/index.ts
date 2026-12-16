@@ -1,6 +1,7 @@
 export * from './billing.ts';
 export * from './bookings.ts';
 export * from './courts.ts';
+export * from './credits.ts';
 export * from './customers.ts';
 export * from './facilities.ts';
 export * from './help.ts';

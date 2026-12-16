@@ -1,7 +1,7 @@
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 
 import type { Database, Transaction } from '../../db/client.ts';
-import { bookings, courts, customers, subscriptions } from '../../db/schema/index.ts';
+import { bookings, courts, customers } from '../../db/schema/index.ts';
 import { localText, momentText } from '../../db/sql.ts';
 import type { Owner } from '../../http/owner.ts';
 import { addDays, dateOf } from '../../lib/localTime.ts';
@@ -89,11 +89,6 @@ export async function deleteCourt(tx: Transaction, owner: Owner, id: string) {
 export async function countCourts(db: Db, owner: Owner) {
   const [row] = await db.select({ n: count() }).from(courts).where(mine(owner));
   return row!.n;
-}
-
-export async function findCourtsLimit(db: Db, owner: Owner) {
-  const [row] = await db.select({ limit: subscriptions.courtsLimit }).from(subscriptions).where(eq(subscriptions.facilityId, owner.facilityId));
-  return row?.limit ?? 0;
 }
 
 export async function countBookings(db: Db, owner: Owner, courtId: string) {

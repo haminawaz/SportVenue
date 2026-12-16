@@ -51,7 +51,17 @@ export function QuoteSummary({ quote, loading, previousTotal, error }: QuoteSumm
           </div>
           {previousTotal !== undefined && previousTotal !== quote.total && (
             <AppText variant="small" tone="muted">
-              Was {f.money(previousTotal)}. {quote.total > previousTotal ? `The customer will owe ${f.money(quote.total - previousTotal)} more.` : `The price drops by ${f.money(previousTotal - quote.total)}.`}
+              Was {f.money(previousTotal)}.
+            </AppText>
+          )}
+          {!!quote.outstanding && (
+            <AppText variant="small" tone="muted">
+              {f.money(quote.outstanding)} will be still to pay.
+            </AppText>
+          )}
+          {!!quote.refundDue && (
+            <AppText variant="small" tone="warning">
+              {f.money(quote.refundDue)} of what was paid will be due back to the customer. SportVenue keeps track of it, but does not send money.
             </AppText>
           )}
         </div>

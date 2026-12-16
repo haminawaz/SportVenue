@@ -140,18 +140,21 @@ export function DetailLayout({ main, side }: { main: ReactNode; side: ReactNode 
  */
 export function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="grid grid-cols-1 gap-4 border-b border-border py-6 first:pt-0 last:border-b-0 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10">
-      <div className="flex flex-col gap-1">
-        <AppText as="h2" variant="heading">
-          {title}
-        </AppText>
-        {description && (
-          <AppText variant="small" tone="muted">
-            {description}
+    // Two columns on a desktop, if the card itself is wide enough: next to the settings menu it may not be.
+    <section className="@container border-b border-border py-6 first:pt-0 last:border-b-0">
+      <div className="grid grid-cols-1 gap-4 lg:@xl:grid-cols-[260px_minmax(0,1fr)] lg:@xl:gap-10">
+        <div className="flex flex-col gap-1">
+          <AppText as="h2" variant="heading">
+            {title}
           </AppText>
-        )}
+          {description && (
+            <AppText variant="small" tone="muted">
+              {description}
+            </AppText>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-5">{children}</div>
       </div>
-      <div className="flex min-w-0 flex-col gap-5">{children}</div>
     </section>
   );
 }

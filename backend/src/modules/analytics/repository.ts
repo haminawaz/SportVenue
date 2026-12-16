@@ -5,6 +5,7 @@ import { bookings, courts, customers } from '../../db/schema/index.ts';
 import { startOfDay } from '../../db/sql.ts';
 import type { Owner } from '../../http/owner.ts';
 import { addDays, todayIn } from '../../lib/localTime.ts';
+import { isUnpaid, owed } from '../bookings/repository.ts';
 
 /**
  * The sums behind the report. PostgreSQL does the adding up, so a busy year
@@ -86,11 +87,11 @@ export async function sumOwedByAge(db: Database, owner: Owner) {
   return db
     .select({
       bucket: sql<'week' | 'month' | 'older'>`case when ${age} <= 7 then 'week' when ${age} <= 30 then 'month' else 'older' end`,
-      amount: sql<number>`sum(${bookings.total} - ${bookings.amountPaid})::float8`,
+      amount: sql<number>`sum(${owed})::float8`,
       count: sql<number>`count(*)::int`,
     })
     .from(bookings)
-    .where(and(eq(bookings.facilityId, owner.facilityId), sql`${live} and ${bookings.amountPaid} < ${bookings.total}`, sql`${bookings.startAt} < ${addDays(today, 1)}`))
+    .where(and(eq(bookings.facilityId, owner.facilityId), isUnpaid, sql`${bookings.startAt} < ${addDays(today, 1)}`))
     .groupBy(sql`1`);
 }
 

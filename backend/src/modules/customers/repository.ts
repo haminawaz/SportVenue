@@ -1,12 +1,14 @@
 import { and, asc, count, desc, eq, or, sql, type SQL } from 'drizzle-orm';
 
 import type { Database, Transaction } from '../../db/client.ts';
-import { bookings, courts, customerNotes, customers, payments } from '../../db/schema/index.ts';
+import { bookings, courts, customerNotes, customers } from '../../db/schema/index.ts';
 import { contains, hhmm, localText, momentText, omitNulls } from '../../db/sql.ts';
 import type { Owner } from '../../http/owner.ts';
 import type { PageRequest } from '../../http/paging.ts';
 import { addDays, todayIn } from '../../lib/localTime.ts';
 import { round2 } from '../../lib/money.ts';
+import { isUnpaid, netPaid, owed as owedOnBooking } from '../bookings/repository.ts';
+import { findBalance } from '../credits/repository.ts';
 
 type Db = Database | Transaction;
 
@@ -27,22 +29,18 @@ function customersWithTotals(db: Db, owner: Owner, onlyId?: string) {
       live: sql<number>`count(*) filter (where ${bookings.status} <> 'CANCELLED')`.as('live'),
       cancelled: sql<number>`count(*) filter (where ${bookings.status} = 'CANCELLED')`.as('cancelled'),
       noShows: sql<number>`count(*) filter (where ${bookings.status} = 'NO_SHOW')`.as('no_shows'),
-      owed: sql<number>`sum(greatest(${bookings.total} - ${bookings.amountPaid}, 0)) filter (where ${bookings.status} <> 'CANCELLED' and ${bookings.startAt} < ${tomorrow})`.as('owed'),
+      owed: sql<number>`sum(${owedOnBooking}) filter (where ${isUnpaid} and ${bookings.startAt} < ${tomorrow})`.as('owed'),
+      // Paid, less what was given back or became credit. What that credit pays for counts there.
+      spent: sql<number>`sum(${netPaid})`.as('spent'),
       lastAt: sql<string>`max(${bookings.startAt})`.as('last_at'),
     })
     .from(bookings)
     .where(and(eq(bookings.facilityId, owner.facilityId), onlyId ? eq(bookings.customerId, onlyId) : undefined))
     .groupBy(bookings.customerId)
     .as('booked');
-  const paid = db
-    .select({ customerId: payments.customerId, spent: sql<number>`sum(${payments.amount})`.as('spent') })
-    .from(payments)
-    .where(and(eq(payments.facilityId, owner.facilityId), onlyId ? eq(payments.customerId, onlyId) : undefined))
-    .groupBy(payments.customerId)
-    .as('paid');
 
   const owed = sql<number>`coalesce(${booked.owed}, 0)`;
-  const spent = sql<number>`coalesce(${paid.spent}, 0)`;
+  const spent = sql<number>`coalesce(${booked.spent}, 0)`;
   const query = db
     .select({
       id: customers.id,
@@ -67,7 +65,6 @@ function customersWithTotals(db: Db, owner: Owner, onlyId?: string) {
     })
     .from(customers)
     .leftJoin(booked, eq(booked.customerId, customers.id))
-    .leftJoin(paid, eq(paid.customerId, customers.id))
     .leftJoin(courts, eq(courts.id, customers.regularCourtId));
   return { query, owed, spent, lastAt: booked.lastAt };
 }
@@ -115,7 +112,7 @@ export async function findCustomerDetail(db: Db, owner: Owner, id: string) {
     .innerJoin(customers, eq(customers.id, customerNotes.customerId))
     .where(and(mine(owner), eq(customerNotes.customerId, id)))
     .orderBy(desc(customerNotes.createdAt), desc(customerNotes.id));
-  return row ? { ...toCustomer(row), notes, cancellations: row.cancellations, noShows: row.noShows } : null;
+  return row ? { ...toCustomer(row), notes, cancellations: row.cancellations, noShows: row.noShows, credit: await findBalance(db, owner, id) } : null;
 }
 
 export async function findCustomer(db: Db, owner: Owner, id: string) {

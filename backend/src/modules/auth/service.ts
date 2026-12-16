@@ -201,12 +201,12 @@ export async function createAuthService({ config, db, mailer, limits, background
      * password. Waits for the mail server, so whoever runs it sees a failure.
      * Null when nobody with this email is waiting.
      */
-    async activate(email: string) {
-      const user = await repository.activateOwner(db, email);
+    async activate(email: string, actor = 'Owner approval') {
+      const user = await repository.activateOwner(db, email, actor);
       if (!user) return null;
       log.info({ event: 'activated', userId: user.id }, 'Owner approved');
       await sendLink('PASSWORD_RESET', user, { ttlMs: FIRST_PASSWORD_TTL_MS, message: accountActiveMessage });
-      return { emailConfirmed: user.emailVerifiedAt !== null };
+      return { emailConfirmed: user.emailVerifiedAt !== null, plan: user.terms && { name: user.terms.plan, trialEnds: user.terms.renewsOn } };
     },
 
     /** A new email takes over only once the link sent to it is opened, so a typo or a stranger cannot lock the owner out. */

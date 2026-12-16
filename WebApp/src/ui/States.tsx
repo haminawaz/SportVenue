@@ -86,15 +86,16 @@ const NOTICE = {
 export function Notice({ tone = 'info', title, message, icon, action }: NoticeProps) {
   const Icon = icon ?? (tone === 'info' ? Info : WarningCircle);
   return (
-    <div role={tone === 'info' ? undefined : 'alert'} className={cn('flex items-start gap-3 rounded-card border px-4 py-3', NOTICE[tone])}>
+    <div role={tone === 'info' ? undefined : 'alert'} className={cn('flex items-start gap-3 rounded-card border px-4 py-3', action && 'flex-wrap sm:flex-nowrap', NOTICE[tone])}>
       <Icon size={18} weight={tone === 'info' ? 'regular' : 'fill'} className="mt-px shrink-0" aria-hidden />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      {/* On a phone the action goes below the text, which would otherwise be squeezed next to it. */}
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5', action && 'basis-[calc(100%-2rem)] sm:basis-0')}>
         {title && <AppText variant="text-strong">{title}</AppText>}
         <AppText variant={title ? 'small' : 'text'} tone={title ? 'muted' : 'default'}>
           {message}
         </AppText>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="shrink-0 pl-[30px] sm:pl-0">{action}</div>}
     </div>
   );
 }

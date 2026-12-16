@@ -6,6 +6,7 @@ import type { Owner } from '../../http/owner.ts';
 import { toPage, type PageRequest } from '../../http/paging.ts';
 import { formatMoney, round2 } from '../../lib/money.ts';
 import { addEvent, addPaid, lockBooking, owedOn } from '../bookings/repository.ts';
+import { findSources } from '../credits/repository.ts';
 import { addNotification } from '../notifications/repository.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import { closeForBooking } from '../opportunities/repository.ts';
@@ -31,7 +32,7 @@ export function createPaymentService({ db, notifications }: { db: Database; noti
     async get(owner: Owner, id: string) {
       const payment = await repository.findPayment(db, owner, id);
       if (!payment) throw notFound('Payment');
-      return payment;
+      return payment.method === 'CREDIT' ? { ...payment, creditFrom: await findSources(db, owner, id) } : payment;
     },
 
     async record(owner: Owner, { bookingId, amount, method, note }: z.output<typeof paymentInput>) {

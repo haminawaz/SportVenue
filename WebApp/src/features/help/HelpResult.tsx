@@ -145,7 +145,7 @@ function Payments({ startDate, endDate, link, onSettled }: DatedProps) {
         d && (
           <>
             <p>
-              <strong>{money(d.totalAmount ?? 0)}</strong> received in {pluralize(d.total, 'payment')}, {span}.
+              <strong>{money(d.totalAmount ?? 0)}</strong> received in {pluralize(d.total, 'payment')}, {span}.{d.items.some((p) => p.method === 'CREDIT') && ' Payments with customer credit are listed, but bring in no new money.'}
             </p>
             <Rows
               rows={d.items.map((p) => ({

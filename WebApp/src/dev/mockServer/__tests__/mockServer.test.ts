@@ -1,5 +1,5 @@
 import { ApiError } from '@/api/client';
-import type { Analytics, BookingDetail, CourtAvailability, CourtSummary, Customer, Page } from '@/domain/types';
+import type { Analytics, BookingDetail, BookingQuote, CourtAvailability, CourtSummary, Customer, CustomerCredits, CustomerDetail, Page, Payment } from '@/domain/types';
 import { addDays, todayIn } from '@/lib/datetime';
 
 import { handleMockRequest } from '..';
@@ -46,6 +46,54 @@ describe('mock server', () => {
     expect(booking.paymentStatus).toBe('UNPAID');
 
     await expectStatus(api('POST', '/api/bookings', body), 409);
+  });
+
+  test('a paid booking moved to a cheaper court says what is due back, as the real server does', async () => {
+    const api = await signIn('john@baselinepadel.example');
+    const courts = [...(await api<CourtSummary[]>('GET', '/api/courts', undefined, { status: 'ACTIVE' }))].sort((a, b) => b.hourlyRate - a.hourlyRate);
+    const [dear, cheap] = [courts[0], courts.at(-1)!];
+    const date = addDays(tomorrow(), 12);
+    const at = (courtId: string) => ({ courtId, startAt: `${date}T09:00:00`, endAt: `${date}T10:00:00` });
+    const booking = await api<BookingDetail>('POST', '/api/bookings', { ...at(dear.id), customerId: 'cust_10' });
+    await api('POST', '/api/payments', { bookingId: booking.id, amount: booking.total, method: 'CARD' });
+
+    const preview = await api<BookingQuote>('POST', '/api/bookings/quote', { ...at(cheap.id), bookingId: booking.id });
+    const moved = await api<BookingDetail>('POST', `/api/bookings/${booking.id}/reschedule`, at(cheap.id));
+    const due = Math.round((booking.total - moved.total) * 100) / 100;
+    expect(due).toBeGreaterThan(0);
+    expect(moved).toMatchObject({ paid: booking.total, refundDue: due, outstanding: 0, paymentStatus: 'REFUND_DUE', adjustments: [{ kind: 'REFUND_DUE', amount: due }] });
+    expect(preview).toMatchObject({ total: moved.total, refundDue: due, outstanding: 0 });
+    expect(moved.payments).toMatchObject([{ amount: booking.total, bookingRefundDue: due }]);
+
+    await expectStatus(api('POST', `/api/bookings/${booking.id}/refunds`, { amount: due + 1, method: 'CASH' }), 422);
+    expect(await api<BookingDetail>('POST', `/api/bookings/${booking.id}/refunds`, { amount: due, method: 'CASH' })).toMatchObject({ refunded: due, refundDue: 0, paymentStatus: 'PAID' });
+    await expectStatus(api('POST', `/api/bookings/${booking.id}/refunds`, { amount: 1, method: 'CASH' }), 409);
+    expect(await api<BookingDetail>('POST', `/api/bookings/${booking.id}/cancel`, { reason: 'Weather', refund: true })).toMatchObject({ refunded: booking.total, refundDue: 0, paymentStatus: 'REFUNDED' });
+  });
+
+  test('a refund kept as credit pays for a later booking, and no dollar counts twice', async () => {
+    const api = await signIn('john@baselinepadel.example');
+    const courts = [...(await api<CourtSummary[]>('GET', '/api/courts', undefined, { status: 'ACTIVE' }))].sort((a, b) => b.hourlyRate - a.hourlyRate);
+    const date = addDays(tomorrow(), 14);
+    const at = (courtId: string, hour: string) => ({ courtId, startAt: `${date}T${hour}:00:00`, endAt: `${date}T${String(Number(hour) + 1).padStart(2, '0')}:00:00` });
+    const spent = async () => (await api<CustomerDetail>('GET', '/api/customers/cust_11')).totalSpent;
+    const before = await spent();
+    const booking = await api<BookingDetail>('POST', '/api/bookings', { ...at(courts[0].id, '09'), customerId: 'cust_11' });
+    await api('POST', '/api/payments', { bookingId: booking.id, amount: booking.total, method: 'CARD' });
+    const { refundDue } = await api<BookingDetail>('POST', `/api/bookings/${booking.id}/reschedule`, at(courts.at(-1)!.id, '09'));
+
+    await expectStatus(api('POST', `/api/bookings/${booking.id}/credits`, { amount: refundDue }), 422);
+    expect(await api<BookingDetail>('POST', `/api/bookings/${booking.id}/credits`, { amount: refundDue, agreed: true })).toMatchObject({ credited: refundDue, refundDue: 0, customerCredit: refundDue, paymentStatus: 'PAID' });
+    await expectStatus(api('POST', `/api/bookings/${booking.id}/refunds`, { amount: 1, method: 'CASH' }), 409);
+
+    const next = await api<BookingDetail>('POST', '/api/bookings', { ...at(courts[0].id, '11'), customerId: 'cust_11' });
+    await expectStatus(api('POST', `/api/bookings/${next.id}/credit-payments`, { amount: refundDue + 0.01 }), 422);
+    const paid = await api<BookingDetail>('POST', `/api/bookings/${next.id}/credit-payments`, { amount: refundDue });
+    expect(paid).toMatchObject({ paid: refundDue, customerCredit: 0, payments: [{ method: 'CREDIT' }] });
+    expect(await api<Payment>('GET', `/api/payments/${paid.payments[0].id}`)).toMatchObject({ creditFrom: [{ bookingReference: booking.reference, amount: refundDue }] });
+    expect(await api<CustomerCredits>('GET', '/api/customers/cust_11/credits')).toMatchObject({ balance: 0, credits: [{ used: refundDue, remaining: 0, uses: [{ bookingReference: next.reference }] }] });
+    await expectStatus(api('POST', `/api/bookings/${next.id}/credit-payments`, { amount: 1 }), 409);
+    expect(await spent()).toBeCloseTo(before + booking.total, 2);
   });
 
   test('records partial then full payment and blocks overpayment', async () => {

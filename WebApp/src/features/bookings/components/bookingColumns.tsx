@@ -10,7 +10,7 @@ import { StatusBadge } from '@/ui/StatusBadge';
 type Format = ReturnType<typeof useFormat>;
 
 /** Payment is shown unless the booking was cancelled without a refund. */
-const showPay = (b: Booking) => b.status !== 'CANCELLED' || b.paymentStatus === 'REFUNDED';
+const showPay = (b: Booking) => b.status !== 'CANCELLED' || ['REFUNDED', 'CREDITED', 'REFUND_DUE'].includes(b.paymentStatus);
 
 /** The bookings table columns, shared by the bookings list and a customer's history. */
 export function bookingColumns(f: Format, { showCustomer = true }: { showCustomer?: boolean } = {}): Column<Booking>[] {

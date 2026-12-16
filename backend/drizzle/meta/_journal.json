@@ -36,6 +36,27 @@
       "when": 1797397748927,
       "tag": "0004_plan_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797399206955,
+      "tag": "0005_booking_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797399319563,
+      "tag": "0006_trial_and_terms",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797402540970,
+      "tag": "0007_credits_and_renewal",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,7 @@ import { formatMoney } from '@/lib/money';
 import { maskEmail, passwordProblem } from '@/lib/passwordRules';
 import { isPhoneNumber, PHONE_EXAMPLE } from '@/lib/phone';
 import type {
+  BookingAdjustment,
   BookingEvent,
   BookingStatus,
   Court,
@@ -32,7 +33,7 @@ import type {
 import { HELP_CHAT_LIMIT } from '@/domain/types';
 
 import { checkResetToken, completeReset, issueResetToken, issuedBeforePasswordChange, passwordFor } from './authStore';
-import { activateOwner, db, persistOwner, type StoredBooking, type StoredCustomer } from './db';
+import { activateOwner, db, DEMO_PLANS, persistOwner, type StoredBooking, type StoredCustomer } from './db';
 import { quote } from './pricing';
 import { conflict, invalid, newId, notFound, paginate, round2, toEpoch, dateOf, minutesOf, clockOf, overlaps, weekdayOf, wait, rng } from './util';
 import {
@@ -40,6 +41,10 @@ import {
   availability,
   bookingDetailView,
   bookingView,
+  creditBalance,
+  creditLeft,
+  creditSources,
+  creditsView,
   courtSummaryView,
   customerDetailView,
   customerView,
@@ -441,9 +446,16 @@ route('GET', '/api/bookings', ({ q }) => {
 });
 
 route('POST', '/api/bookings/quote', (ctx) => {
-  const { courtId, startAt, endAt, discountId } = ctx.body;
+  const { courtId, startAt, endAt, discountId, bookingId } = ctx.body;
   const court = findCourt(courtId);
   if (!LOCAL.test(startAt ?? '') || !LOCAL.test(endAt ?? '')) throw invalid({ startAt: 'Choose a time slot.' });
+  if (bookingId) {
+    // An existing booking that would move there: its own discount, and what the customer would then owe or be owed.
+    const b = findBooking(bookingId);
+    const price = quote(court, db.rules, startAt, endAt, b.discountId ? db.discounts.find((d) => d.id === b.discountId) : undefined);
+    const held = paidFor(b.id) - (b.refunded ?? 0) - (b.credited ?? 0);
+    return { ...price, refundDue: round2(Math.max(0, held - price.total)), outstanding: round2(Math.max(0, price.total - held)) };
+  }
   return quote(court, db.rules, startAt, endAt, discountFor(discountId));
 });
 
@@ -500,6 +512,11 @@ route('PATCH', '/api/bookings/:id', (ctx) => {
   return bookingDetailView(b);
 });
 
+/** Writes down why a booking's money is not simply "paid". */
+function adjust(ctx: Ctx, b: StoredBooking, adjustment: Pick<BookingAdjustment, 'kind' | 'amount' | 'description' | 'method' | 'note'>) {
+  (b.adjustments ??= []).push({ id: newId('adj'), at: now(), recordedBy: actorName(ctx), ...adjustment });
+}
+
 route('POST', '/api/bookings/:id/reschedule', (ctx) => {
   const b = findBooking(ctx.params.id);
   if (b.status === 'CANCELLED' || b.status === 'COMPLETED' || b.status === 'NO_SHOW') throw conflict('Only upcoming bookings can be rescheduled.');
@@ -508,8 +525,16 @@ route('POST', '/api/bookings/:id/reschedule', (ctx) => {
   const discount = b.discountId ? db.discounts.find((d) => d.id === b.discountId) : undefined;
   const q = quote(court, db.rules, startAt, endAt, discount);
   const from = `${db.courts.find((c) => c.id === b.courtId)?.name}, ${dateOf(b.startAt)} ${fmtClock(clockOf(b.startAt))}`;
+  const before = bookingView(b);
   Object.assign(b, { courtId, startAt, endAt, price: q.price, discountAmount: q.discountAmount, discountName: q.discountName });
-  event(b, 'RESCHEDULED', `Moved from ${from} to ${court.name}, ${dateOf(startAt)} ${fmtClock(clockOf(startAt))}`, actorName(ctx));
+  const after = bookingView(b);
+  const prices = `${fmtMoney(before.total)} to ${fmtMoney(after.total)}`;
+  const change = round2(after.refundDue - before.refundDue);
+  if (change > 0) adjust(ctx, b, { kind: 'REFUND_DUE', amount: change, description: `Moved to a cheaper slot, from ${prices}` });
+  if (change < 0) adjust(ctx, b, { kind: 'USED', amount: -change, description: `Used for a dearer slot, from ${prices}` });
+  const priceChange = after.total === before.total ? '' : `. Price changed from ${prices}`;
+  const due = change > 0 ? `. ${fmtMoney(after.refundDue)} is due back to the customer` : '';
+  event(b, 'RESCHEDULED', `Moved from ${from} to ${court.name}, ${dateOf(startAt)} ${fmtClock(clockOf(startAt))}${priceChange}${due}`, actorName(ctx));
   return bookingDetailView(b);
 });
 
@@ -518,14 +543,90 @@ route('POST', '/api/bookings/:id/cancel', (ctx) => {
   if (b.status !== 'CONFIRMED' && b.status !== 'PENDING') throw conflict('This booking can no longer be cancelled.');
   const reason = String(ctx.body.reason ?? '').trim();
   if (!reason) throw invalid({ reason: 'Choose a reason.' });
+  const before = bookingView(b);
+  const payment = ctx.body.payment ?? (ctx.body.refund ? 'REFUNDED' : 'KEEP');
+  if (!['KEEP', 'REFUNDED', 'DUE'].includes(payment)) throw invalid({ payment: 'Choose what happens to the payment.' });
+  const held = round2(before.paid - before.refunded - before.credited);
+  const returned = payment !== 'KEEP' && held > 0;
+  const refunded = returned && payment === 'REFUNDED';
   b.status = 'CANCELLED';
   b.cancelReason = reason;
-  b.refunded = !!ctx.body.refund && paidFor(b.id) > 0;
-  event(b, 'CANCELLED', `Cancelled: ${reason}${b.refunded ? '. Payment marked as refunded.' : ''}`, actorName(ctx));
+  if (returned) {
+    b.cancelCharge = 0;
+    const extra = round2(held - before.refundDue);
+    if (extra > 0) adjust(ctx, b, { kind: 'REFUND_DUE', amount: extra, description: 'Booking cancelled' });
+  }
+  if (refunded) {
+    adjust(ctx, b, { kind: 'REFUNDED', amount: held, description: 'Booking cancelled' });
+    b.refunded = round2(before.refunded + held);
+  }
+  const owedBack = returned ? held : before.refundDue;
+  const stillDue = owedBack > 0 ? `. ${fmtMoney(owedBack)} is due back to the customer` : '';
+  event(b, 'CANCELLED', `Cancelled: ${reason}${refunded ? '. Payment marked as refunded.' : stillDue}`, actorName(ctx));
   const customer = db.customers.find((c) => c.id === b.customerId);
   notify({ type: 'BOOKING_CANCELLED', title: 'Booking cancelled', body: `${customer?.name} ${b.reference} was cancelled (${reason}).`, link: { kind: 'booking', id: b.id } });
   return bookingDetailView(b);
 });
+
+route('POST', '/api/bookings/:id/refunds', (ctx) => {
+  const b = findBooking(ctx.params.id);
+  const { refundDue } = bookingView(b);
+  const amount = round2(Number(ctx.body.amount));
+  const errors: Record<string, string> = {};
+  if (!(amount > 0)) errors.amount = 'Enter an amount above zero.';
+  if (!['CASH', 'CARD', 'BANK_TRANSFER', 'WALLET'].includes(ctx.body.method)) errors.method = 'Choose how you gave the money back.';
+  if (Object.keys(errors).length) throw invalid(errors);
+  if (refundDue <= 0) throw conflict('Nothing is due back to the customer on this booking.', 'NOTHING_DUE');
+  if (amount > refundDue) throw invalid({ amount: `${fmtMoney(refundDue)} is due back. Enter that amount or less.` });
+  b.refunded = round2((b.refunded ?? 0) + amount);
+  adjust(ctx, b, { kind: 'REFUNDED', amount, method: ctx.body.method as PaymentMethod, note: ctx.body.note?.trim() || undefined, description: 'Given back to the customer' });
+  const left = round2(refundDue - amount);
+  event(b, 'REFUND', `${fmtMoney(amount)} given back${left > 0 ? `, ${fmtMoney(left)} still due` : ''}`, actorName(ctx));
+  return bookingDetailView(b);
+});
+
+route('POST', '/api/bookings/:id/credits', (ctx) => {
+  const b = findBooking(ctx.params.id);
+  const { refundDue } = bookingView(b);
+  const amount = round2(Number(ctx.body.amount));
+  const errors: Record<string, string> = {};
+  if (!(amount > 0)) errors.amount = 'Enter an amount above zero.';
+  if (ctx.body.agreed !== true) errors.agreed = 'Confirm that the customer agrees.';
+  if (Object.keys(errors).length) throw invalid(errors);
+  if (refundDue <= 0) throw conflict('Nothing is due back to the customer on this booking.', 'NOTHING_DUE');
+  if (amount > refundDue) throw invalid({ amount: `${fmtMoney(refundDue)} is due back. Enter that amount or less.` });
+  b.credited = round2((b.credited ?? 0) + amount);
+  adjust(ctx, b, { kind: 'CREDITED', amount, note: ctx.body.note?.trim() || undefined, description: 'Kept as credit, as the customer agreed' });
+  db.credits.push({ id: newId('credit'), customerId: b.customerId, bookingId: b.id, amount, at: now(), recordedBy: actorName(ctx), uses: [] });
+  const left = round2(refundDue - amount);
+  event(b, 'REFUND', `${fmtMoney(amount)} kept as customer credit${left > 0 ? `, ${fmtMoney(left)} still due back` : ''}`, actorName(ctx));
+  return bookingDetailView(b);
+});
+
+route('POST', '/api/bookings/:id/credit-payments', (ctx) => {
+  const b = findBooking(ctx.params.id);
+  const amount = round2(Number(ctx.body.amount));
+  const owed = bookingView(b).outstanding;
+  const balance = creditBalance(b.customerId);
+  if (!(amount > 0)) throw invalid({ amount: 'Enter an amount above zero.' });
+  if (b.status === 'CANCELLED') throw conflict('Payments cannot be recorded on a cancelled booking.');
+  if (amount > owed) throw invalid({ amount: `The balance is ${fmtMoney(owed)}. Enter that amount or less.` });
+  if (balance <= 0) throw conflict('This customer has no credit left.', 'NO_CREDIT');
+  if (amount > balance) throw invalid({ amount: `The customer has ${fmtMoney(balance)} of credit. Enter that amount or less.` });
+  const payment = { id: newId('pay'), bookingId: b.id, customerId: b.customerId, amount, method: 'CREDIT' as const, receivedAt: now(), recordedBy: actorName(ctx) };
+  let left = amount;
+  for (const credit of db.credits.filter((c) => c.customerId === b.customerId && creditLeft(c) > 0)) {
+    const take = Math.min(left, creditLeft(credit));
+    if (take > 0) credit.uses.push({ paymentId: payment.id, amount: take, at: now() });
+    left = round2(left - take);
+  }
+  db.payments.push(payment);
+  const remaining = round2(owed - amount);
+  event(b, 'PAYMENT', `${fmtMoney(amount)} paid with customer credit${remaining > 0 ? `, ${fmtMoney(remaining)} still due` : ', paid in full'}`, actorName(ctx));
+  return bookingDetailView(b);
+});
+
+route('GET', '/api/customers/:id/credits', ({ params }) => creditsView(findCustomer(params.id).id));
 
 route('POST', '/api/bookings/:id/status', (ctx) => {
   const b = findBooking(ctx.params.id);
@@ -560,7 +661,7 @@ route('GET', '/api/payments', ({ q }) => {
     .sort((a, b) => toEpoch(b.receivedAt) - toEpoch(a.receivedAt))
     .map(paymentView);
   // a date filter also reports the sum over every matching payment, not just this page
-  return q.from || q.to ? { ...paginate(list, q), totalAmount: round2(list.reduce((s, p) => s + p.amount, 0)) } : paginate(list, q);
+  return q.from || q.to ? { ...paginate(list, q), totalAmount: round2(list.reduce((s, p) => s + (p.method === 'CREDIT' ? 0 : p.amount), 0)) } : paginate(list, q);
 });
 route('GET', '/api/payments/outstanding', ({ q }) => {
   const list = outstandingBalances()
@@ -571,7 +672,7 @@ route('GET', '/api/payments/outstanding', ({ q }) => {
 route('GET', '/api/payments/:id', ({ params }) => {
   const p = db.payments.find((x) => x.id === params.id);
   if (!p) throw notFound('Payment');
-  return paymentView(p);
+  return { ...paymentView(p), ...(p.method === 'CREDIT' && { creditFrom: creditSources(p.id) }) };
 });
 route('POST', '/api/payments', (ctx) => {
   const { bookingId, method, note } = ctx.body;
@@ -875,6 +976,16 @@ route('POST', '/api/notifications/:id/unread', ({ params }) => {
 /* ------------------------------------------------------------------ billing */
 
 route('GET', '/api/billing/subscription', () => db.subscription);
+route('GET', '/api/billing/plans', () => DEMO_PLANS);
+route('GET', '/api/export', () => {
+  throw conflict('This demo only has sample data, so there is nothing to download.');
+});
+route('POST', '/api/billing/requests', ({ body }) => {
+  const plan = body?.planId ? DEMO_PLANS.find((p) => p.id === body.planId) : undefined;
+  if (body?.planId && !plan) throw invalid({ planId: 'That plan is no longer on offer. Choose another one.' });
+  db.subscription.request = { plan: plan?.name, at: now() };
+  return { plan: plan?.name ?? null };
+});
 
 /* ------------------------------------------------------------------ help chats */
 

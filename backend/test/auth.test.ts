@@ -22,10 +22,10 @@ describe('signing up', () => {
     // Fields the form does not have are ignored, not stored.
     expect(await userRow(JO)).toMatchObject({ role: 'OWNER', status: 'PENDING', password_hash: null, email_verified_at: null, first_name: 'Maria', last_name: 'Lopez' });
     const { rows } = await t.owner.query(
-      `select f.name, f.city, f.phone, f.email, f.signup_courts, f.signup_note, s.plan, s.status, s.courts_limit, (select count(*)::int from facility_hours h where h.facility_id = f.id) as days
-       from facilities f join subscriptions s on s.facility_id = f.id`,
+      `select f.name, f.city, f.phone, f.email, f.signup_courts, f.signup_note, s.plan, (select count(*)::int from facility_hours h where h.facility_id = f.id) as days
+       from facilities f left join subscriptions s on s.facility_id = f.id`,
     );
-    expect(rows).toEqual([{ name: 'Riverside Padel', city: 'Austin', phone: '+1 (512) 555-0142', email: JO, signup_courts: '3-5', signup_note: 'We run a league', plan: 'Starter', status: 'TRIALING', courts_limit: 4, days: 7 }]);
+    expect(rows).toEqual([{ name: 'Riverside Padel', city: 'Austin', phone: '+1 (512) 555-0142', email: JO, signup_courts: '3-5', signup_note: 'We run a league', plan: null, days: 7 }]);
     const notice = await t.mailTo(OPERATOR);
     expect(notice.subject).toBe('New owner waiting for approval');
     expect(notice.text).toContain('Facility: Riverside Padel');
@@ -42,7 +42,7 @@ describe('signing up', () => {
     expect((await t.mailTo(JO)).subject).toBe('Your SportVenue account is being reviewed');
 
     expect(await t.auth.activate('nobody@club.example')).toBeNull();
-    expect(await t.auth.activate(JO)).toEqual({ emailConfirmed: true });
+    expect(await t.auth.activate(JO)).toEqual({ emailConfirmed: true, plan: null });
     expect(await t.auth.activate(JO)).toBeNull();
     const welcome = await t.linkTo(JO);
     expect((await t.post('/api/auth/reset-password', { token: welcome, password: PASSWORD })).status).toBe(204);

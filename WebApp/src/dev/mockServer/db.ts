@@ -6,6 +6,8 @@
 import { REGION } from '@/config/region';
 import { addDays, todayIn } from '@/lib/datetime';
 import type {
+  BookingAdjustment,
+  PlanOffer,
   AppNotification,
   BookingEvent,
   BookingStatus,
@@ -47,12 +49,26 @@ export type StoredBooking = {
   discountName?: string;
   notes?: string;
   cancelReason?: string;
-  refunded?: boolean;
+  /** How much of what was paid was given back. */
+  refunded?: number;
+  /** How much of it became credit. */
+  credited?: number;
+  /** What the facility keeps of a cancelled booking. Missing: the whole price. */
+  cancelCharge?: number;
+  adjustments?: BookingAdjustment[];
   createdAt: string;
   history: BookingEvent[];
 };
 
-export type StoredPayment = Omit<Payment, 'bookingReference' | 'customerName'>;
+export type StoredPayment = Omit<Payment, 'bookingReference' | 'customerName' | 'bookingRefunded' | 'bookingCredited' | 'bookingRefundDue' | 'creditFrom'>;
+
+export type StoredCredit = { id: string; customerId: string; bookingId: string; amount: number; at: string; recordedBy: string; uses: { paymentId: string; amount: number; at: string }[] };
+
+/** Sample plans. The real ones are in the backend's database. */
+export const DEMO_PLANS: PlanOffer[] = [
+  { id: 'plan_starter', name: 'Starter', price: 79, currency: 'USD', interval: 'MONTH', intervalCount: 1, courtsLimit: 4 },
+  { id: 'plan_growth', name: 'Growth', price: 149, currency: 'USD', interval: 'MONTH', intervalCount: 1, courtsLimit: 8 },
+];
 
 export const DEMO_PASSWORD = 'sportvenue123';
 
@@ -62,6 +78,7 @@ type Db = {
   customers: StoredCustomer[];
   bookings: StoredBooking[];
   payments: StoredPayment[];
+  credits: StoredCredit[];
   rules: PricingRule[];
   discounts: Discount[];
   pricingHistory: PricingHistoryEntry[];
@@ -69,7 +86,7 @@ type Db = {
   notifications: AppNotification[];
   users: UserProfile[];
   preferences: NotificationPreferences;
-  subscription: Subscription;
+  subscription: Subscription & { courtsLimit: number };
   sessions: Map<string, string>;
   bookingSeq: number;
 };
@@ -452,8 +469,9 @@ function seed(): Db {
     facility,
     courts,
     customers,
-    bookings,
-    payments,
+    bookings,    payments,
+
+    credits: [],
     rules,
     discounts,
     pricingHistory,
@@ -474,9 +492,13 @@ function seed(): Db {
     subscription: {
       plan: 'Growth',
       status: 'ACTIVE',
+      ended: false,
+      renewalDaysLeft: 17,
+      worksUntil: addDays(today, 24),
       price: 149,
       currency: 'USD',
       interval: 'MONTH',
+      intervalCount: 1,
       renewsOn: addDays(today, 17),
       courtsLimit: 8,
       courtsUsed: courts.length,
@@ -517,6 +539,8 @@ function emptyFacility(): FacilityData {
     customers: [],
     bookings: [],
     payments: [],
+
+    credits: [],
     rules: [],
     discounts: [],
     pricingHistory: [],
@@ -536,9 +560,12 @@ function emptyFacility(): FacilityData {
     subscription: {
       plan: 'Starter',
       status: 'TRIALING',
+      ended: false,
+      trialDaysLeft: 14,
       price: 79,
       currency: 'USD',
       interval: 'MONTH',
+      intervalCount: 1,
       renewsOn: addDays(today, 14),
       courtsLimit: 4,
       courtsUsed: 0,

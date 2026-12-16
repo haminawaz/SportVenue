@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { apiRequest } from '@/api/client';
+import { apiDownload, apiRequest } from '@/api/client';
 import { qk } from '@/api/queryKeys';
 import { useAppMutation } from '@/api/useAppMutation';
-import type { NotificationPreferences, Subscription } from '@/domain/types';
+import type { NotificationPreferences, PlanOffer, Subscription } from '@/domain/types';
 import type { MeResponse } from '@/session/types';
 
 
@@ -14,6 +14,10 @@ export const accountService = {
   preferences: () => apiRequest<NotificationPreferences>('/api/me/notification-preferences'),
   savePreferences: (input: Partial<NotificationPreferences>) => apiRequest<NotificationPreferences>('/api/me/notification-preferences', { method: 'PUT', body: input }),
   subscription: () => apiRequest<Subscription>('/api/billing/subscription'),
+  plans: () => apiRequest<PlanOffer[]>('/api/billing/plans'),
+  exportData: () => apiDownload('/api/export'),
+  /** Without a plan: to go on with the one they have. */
+  requestPlan: (input: { planId?: string }) => apiRequest<{ plan: string | null }>('/api/billing/requests', { method: 'POST', body: input }),
 };
 
 export function usePreferences() {
@@ -24,4 +28,10 @@ export function useSavePreferences() {
 }
 export function useSubscription() {
   return useQuery({ queryKey: qk.billing, queryFn: accountService.subscription });
+}
+export function usePlanOffers() {
+  return useQuery({ queryKey: [...qk.billing, 'plans'], queryFn: accountService.plans });
+}
+export function useRequestPlan() {
+  return useAppMutation({ mutationFn: accountService.requestPlan, invalidate: [qk.billing], successMessage: 'Request sent', errorTitle: "Couldn't send your request", toastValidationErrors: true });
 }

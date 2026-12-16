@@ -6,7 +6,7 @@
 
 import type { CalendarDate } from '@/lib/datetime';
 
-export type BookingStatus = 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | 'CANCELLED' | 'PENDING';
+export type BookingStatus = 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | 'REFUND_DUE' | 'CREDITED' | 'CANCELLED' | 'PENDING';
 
 export const KNOWN_OPPORTUNITY_TYPES = [
   'LOW_UTILIZATION',

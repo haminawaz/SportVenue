@@ -21,6 +21,8 @@ export function toUserFacingError(error: unknown, fallbackTitle = 'Something wen
       case 401:
         return { title: 'Session expired', message: 'Sign in again to continue.', retryable: false };
       case 403:
+        // The one 403 whose message is written for owners: their trial or plan is over.
+        if (error.code === 'PLAN_ENDED') return { title: fallbackTitle, message: error.message, retryable: false };
         // Owner accounts can do everything; a 403 means this account no longer runs the facility.
         return { title: 'No access', message: 'This account no longer has access to this facility. Log out and back in to continue.', retryable: false };
       case 404:

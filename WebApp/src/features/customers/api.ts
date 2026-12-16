@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { apiRequest } from '@/api/client';
 import { qk } from '@/api/queryKeys';
 import { useAppMutation } from '@/api/useAppMutation';
-import type { Customer, CustomerDetail, CustomerInput, Page } from '@/domain/types';
+import type { Customer, CustomerCredits, CustomerDetail, CustomerInput, Page } from '@/domain/types';
 
 export type CustomerFilter = 'active' | 'regular' | 'balance' | 'inactive' | 'all';
 export type CustomerSort = 'name' | 'recent' | 'balance' | 'spent';
@@ -14,6 +14,7 @@ export const customersService = {
   list: (p: { q?: string; filter?: CustomerFilter; sort?: CustomerSort }, cursor?: string | null) =>
     apiRequest<Page<Customer>>('/api/customers', { query: { ...p, cursor: cursor ?? undefined, limit: 25 } }),
   get: (id: string) => apiRequest<CustomerDetail>(`/api/customers/${enc(id)}`),
+  credits: (id: string) => apiRequest<CustomerCredits>(`/api/customers/${enc(id)}/credits`),
   create: (input: CustomerInput & { note?: string }) => apiRequest<CustomerDetail>('/api/customers', { method: 'POST', body: input }),
   update: (id: string, input: CustomerInput) => apiRequest<CustomerDetail>(`/api/customers/${enc(id)}`, { method: 'PATCH', body: input }),
   setStatus: (id: string, status: 'ACTIVE' | 'INACTIVE') => apiRequest<CustomerDetail>(`/api/customers/${enc(id)}`, { method: 'PATCH', body: { status } }),
@@ -37,6 +38,10 @@ export function useCustomers(params: { q?: string; filter?: CustomerFilter; sort
 
 export function useCustomer(id: string, enabled = !!id) {
   return useQuery({ queryKey: [...qk.customers, 'detail', id], queryFn: () => customersService.get(id), staleTime: 15_000, enabled });
+}
+
+export function useCustomerCredits(id: string) {
+  return useQuery({ queryKey: [...qk.customers, 'credits', id], queryFn: () => customersService.credits(id), staleTime: 15_000 });
 }
 
 export function useCreateCustomer() {

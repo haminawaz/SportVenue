@@ -24,6 +24,7 @@ import { StatusBadge } from '@/ui/StatusBadge';
 import { Tabs } from '@/ui/Tabs';
 
 import { useOutstanding, usePayments, type OutstandingSort } from '../api';
+import { PaymentAmount } from '../components/PaymentAmount';
 
 type Tab = 'outstanding' | 'history';
 
@@ -149,7 +150,7 @@ function HistoryList() {
       { key: 'booking', header: 'Booking', hideBelow: 'md', cell: (p) => <span className="text-text-muted">{p.bookingReference}</span> },
       { key: 'method', header: 'Method', hideBelow: 'sm', cell: (p) => PAYMENT_METHOD[p.method].label },
       { key: 'by', header: 'Recorded by', hideBelow: 'xl', cell: (p) => <span className="text-text-muted">{p.recordedBy}</span> },
-      { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <span className="t-text-strong">{f.money(p.amount)}</span> },
+      { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <PaymentAmount payment={p} /> },
     ],
     [f],
   );

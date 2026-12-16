@@ -6,6 +6,7 @@ import { localText, momentText } from '../../db/sql.ts';
 import type { Owner } from '../../http/owner.ts';
 import { addDays, clockOf, dateOf, daysBetween, daysOf, formatClock, minutesOf, nowIn, weekdayOf, WEEKDAYS } from '../../lib/localTime.ts';
 import { round2 } from '../../lib/money.ts';
+import { isUnpaid, owed } from '../bookings/repository.ts';
 import { findFacility, findHours, type Hours } from '../facility/repository.ts';
 import type { Finding } from './repository.ts';
 import type { RuleKind, Rules, Settings } from './rules.ts';
@@ -110,13 +111,12 @@ const fullEvenings: Detector<'fullEvenings'> = ({ today, courts: courtList, game
   );
 
 const unpaidBalances: Detector<'unpaidBalance'> = async ({ db, owner, today }) => {
-  const owed = sql<number>`(${bookings.total} - ${bookings.amountPaid})`;
   const rows = await db
     .select({ id: bookings.id, courtId: bookings.courtId, courtName: courts.name, customerId: bookings.customerId, customerName: customers.name, date: sql<string>`${bookings.startAt}::date::text`, owed: owed.mapWith(Number) })
     .from(bookings)
     .innerJoin(courts, eq(courts.id, bookings.courtId))
     .innerJoin(customers, eq(customers.id, bookings.customerId))
-    .where(and(eq(bookings.facilityId, owner.facilityId), sql`${bookings.status} <> 'CANCELLED' and ${bookings.amountPaid} < ${bookings.total}`, sql`${bookings.startAt} < ${today}`))
+    .where(and(eq(bookings.facilityId, owner.facilityId), isUnpaid, sql`${bookings.startAt} < ${today}`))
     .orderBy(desc(owed), asc(bookings.startAt))
     // More than the list will ever show of one kind.
     .limit(50);

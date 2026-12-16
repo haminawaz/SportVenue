@@ -51,7 +51,7 @@ export async function startApp(env: Record<string, string> = {}) {
   const db = createDatabase(config.database);
   const mails: Mail[] = [];
   const logs: string[] = [];
-  const { app, auth, jobs, settle } = await buildApp({
+  const { app, auth, billing, jobs, settle } = await buildApp({
     config,
     db,
     mailer: { send: (to, message) => Promise.resolve(void mails.push({ to, ...message })) },
@@ -76,8 +76,10 @@ export async function startApp(env: Record<string, string> = {}) {
       },
       body: typeof payload === 'object' ? JSON.stringify(payload) : payload,
     });
-    const body = await response.text();
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const body = bytes.toString();
     return {
+      bytes,
       status: response.status,
       headers: Object.fromEntries(response.headers) as Record<string, string | undefined>,
       cookies: response.headers.getSetCookie().map(parseCookie),
@@ -96,9 +98,40 @@ export async function startApp(env: Record<string, string> = {}) {
     throw new Error(`No email to ${to}`);
   }
 
+  /** A change to plans or terms, made the way somebody who runs SportVenue would: with their name. */
+  async function decide(statement: string, values: unknown[] = [], actor = 'Anna Admin') {
+    const client = await owner.connect();
+    try {
+      await client.query('begin');
+      await client.query(`select set_config('sportvenue.actor', $1, true)`, [actor]);
+      await client.query(statement, values);
+      await client.query('commit');
+    } catch (error) {
+      await client.query('rollback');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Plans and rules as the migration left them, to put back after a test that changed them. */
+  const settings: [string, string][] = [];
+  for (const table of ['plans', 'opportunity_rules']) settings.push([table, JSON.stringify((await owner.query<{ all: object }>(`select jsonb_agg(x) as all from ${table} x`)).rows[0]!.all)]);
+  async function empty() {
+    await owner.query('truncate facilities, users, leads, rate_limits cascade');
+    for (const [table, rows] of settings) {
+      await decide(`delete from ${table}`);
+      await decide(`insert into ${table} select * from jsonb_populate_recordset(null::${table}, $1)`, [rows]);
+    }
+    await owner.query('truncate billing_changes');
+    mails.length = 0;
+    logs.length = 0;
+  }
+
   return {
     db,
     auth,
+    billing,
     jobs,
     routes: listRoutes((app.router as unknown as { stack: Layer[] }).stack),
     owner,
@@ -119,24 +152,50 @@ export async function startApp(env: Record<string, string> = {}) {
       send({ method: 'POST', url, payload, ...options, headers: { origin: ORIGIN, ...options.headers } }),
     get: (url: string, cookie?: string) => send({ url, cookie, headers: { origin: ORIGIN } }),
 
+    decide,
+
     /** Gives background work time to finish, for checking that something was not sent. */
     settle: () => new Promise((resolve) => setTimeout(resolve, 150)),
 
-    async empty() {
-      await owner.query('truncate facilities, users, leads, rate_limits cascade');
-      mails.length = 0;
-      logs.length = 0;
-    },
+    empty,
 
     async stop() {
       await new Promise((resolve) => server.close(resolve));
       await settle();
+      await empty();
       await Promise.all([db.$client.end(), owner.end()]);
     },
   };
 }
 
 export type Harness = Awaited<ReturnType<typeof startApp>>;
+
+/**
+ * A booking's money that its records do not explain, in any booking, and credit
+ * that does not add up. Always empty, whatever happened.
+ */
+export async function unexplainedMoney(t: Harness) {
+  const { rows } = await t.owner.query<{ problem: string }>(`
+    select 'booking ' || b.reference as problem from bookings b
+    left join lateral (select coalesce(sum(amount), 0) as total from payments where booking_id = b.id) p on true
+    left join lateral (
+      select coalesce(sum(amount) filter (where kind = 'REFUND_DUE'), 0) as due, coalesce(sum(amount) filter (where kind = 'USED'), 0) as used,
+        coalesce(sum(amount) filter (where kind = 'REFUNDED'), 0) as given, coalesce(sum(amount) filter (where kind = 'CREDITED'), 0) as credited
+      from booking_adjustments where booking_id = b.id) a on true
+    where b.amount_paid <> p.total or b.amount_refunded <> a.given or b.amount_credited <> a.credited
+      or b.refund_due <> a.due - a.used - a.given - a.credited
+      or b.refund_due <> greatest(0, p.total - a.given - a.credited - coalesce(b.cancel_charge, b.total))
+    union all
+    select 'credit ' || c.id from customer_credits c join booking_adjustments a on a.id = c.adjustment_id join bookings b on b.id = c.booking_id
+    where a.kind <> 'CREDITED' or a.amount <> c.amount or b.customer_id <> c.customer_id or b.facility_id <> c.facility_id
+      or c.used <> (select coalesce(sum(amount), 0) from credit_uses where credit_id = c.id) or c.remaining <> c.amount - c.used or c.remaining < 0
+    union all
+    select 'conversion without credit ' || a.id from booking_adjustments a where a.kind = 'CREDITED' and not exists (select from customer_credits c where c.adjustment_id = a.id)
+    union all
+    select 'payment ' || p.id from payments p where (p.method = 'CREDIT') <> exists (select from credit_uses u where u.payment_id = p.id)
+      or (p.method = 'CREDIT' and p.amount <> (select sum(amount) from credit_uses u where u.payment_id = p.id))`);
+  return rows.map((row) => row.problem);
+}
 
 /** What the "Get started" form sends. */
 export const newOwner = (email: string) => ({

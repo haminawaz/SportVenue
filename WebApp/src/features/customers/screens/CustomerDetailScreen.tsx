@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowCounterClockwise, CalendarCheck, CalendarPlus, CurrencyCircleDollar, Envelope, PencilSimple, Phone, Prohibit, Receipt, Repeat, Trash } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, CalendarCheck, CalendarPlus, CurrencyCircleDollar, Envelope, PencilSimple, Phone, Prohibit, Receipt, Ticket, Repeat, Trash } from '@phosphor-icons/react';
 import Link from 'next/link';
 
 import { PAYMENT_METHOD } from '@/domain/labels';
@@ -9,6 +9,7 @@ import type { CustomerDetail } from '@/domain/types';
 import { useBookings } from '@/features/bookings/api';
 import { bookingColumns, bookingRowLabel } from '@/features/bookings/components/bookingColumns';
 import { usePayments } from '@/features/payments/api';
+import { PaymentAmount } from '@/features/payments/components/PaymentAmount';
 import { formatDayAndTime } from '@/lib/datetime';
 import { formatClock, formatDuration, useFormat, WEEKDAY_LONG } from '@/lib/format';
 import { telHref } from '@/lib/phone';
@@ -30,6 +31,7 @@ import { StatCard, StatGrid } from '@/ui/StatCard';
 import { ListSkeleton, Notice, QueryView } from '@/ui/States';
 import { StatusBadge } from '@/ui/StatusBadge';
 
+import { CustomerCredit } from '../components/CustomerCredit';
 import { useAddNote, useCustomer, useDeleteCustomer, useDeleteNote, useSetCustomerStatus } from '../api';
 
 export function CustomerDetailScreen() {
@@ -98,7 +100,7 @@ function CustomerBody({ customer: c }: { customer: CustomerDetail }) {
 
       {inactive && <Notice tone="warning" title="Inactive customer" message="They can't be booked until reactivated. Their history is kept." />}
 
-      <StatGrid columns={3}>
+      <StatGrid columns={c.credit > 0 ? 4 : 3}>
         <StatCard icon={CalendarCheck} label="Bookings" value={String(c.totalBookings)} supporting={c.cancellations || c.noShows ? `${c.cancellations} cancelled, ${c.noShows} no-show` : 'No cancellations'} />
         <StatCard icon={CurrencyCircleDollar} label="Total paid" value={f.tileMoney(c.totalSpent)} valueA11y={f.moneyA11y(c.totalSpent)} />
         <StatCard
@@ -109,6 +111,7 @@ function CustomerBody({ customer: c }: { customer: CustomerDetail }) {
           tint={c.outstanding > 0 ? 'warning' : 'surface'}
           supporting={c.outstanding > 0 ? 'Across unpaid bookings' : 'All paid up'}
         />
+        {c.credit > 0 && <StatCard icon={Ticket} label="Credit left" value={f.money(c.credit)} valueA11y={f.moneyA11y(c.credit)} supporting="For later bookings" />}
       </StatGrid>
 
       <DetailLayout
@@ -124,6 +127,7 @@ function CustomerBody({ customer: c }: { customer: CustomerDetail }) {
                 <DataTable caption={`Recent bookings for ${c.name}`} rows={recent} columns={columns} rowKey={(b) => b.id} rowHref={(b) => routes.booking(b.id)} rowLabel={(b) => bookingRowLabel(f, b)} muted={(b) => b.status === 'CANCELLED'} dense />
               )}
             </Card>
+            <CustomerCredit customerId={c.id} />
             <Card padded={false}>
               <CardHeader title="Recent payments" actions={<Button label="All payments" variant="ghost" size="sm" onPress={() => router.push(routes.customerPayments(c.id))} />} />
               {payments.isPending ? (
@@ -141,7 +145,7 @@ function CustomerBody({ customer: c }: { customer: CustomerDetail }) {
                     { key: 'when', header: 'Received', primary: true, cell: (p) => <span className="whitespace-nowrap">{formatDayAndTime(p.receivedAt, f.timeZone, f.today())}</span> },
                     { key: 'booking', header: 'Booking', hideBelow: 'sm', cell: (p) => <span className="text-text-muted">{p.bookingReference}</span> },
                     { key: 'method', header: 'Method', hideBelow: 'md', cell: (p) => PAYMENT_METHOD[p.method].label },
-                    { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <span className="t-text-strong">{f.money(p.amount)}</span> },
+                    { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <PaymentAmount payment={p} /> },
                   ]}
                 />
               )}
