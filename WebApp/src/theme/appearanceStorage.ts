@@ -6,10 +6,7 @@ function isAppearance(v: unknown): v is Appearance {
   return v === 'system' || v === 'light' || v === 'dark';
 }
 
-/**
- * Remembers the owner's light/dark choice in this browser. A convenience only:
- * if storage is unavailable the app simply follows the system setting.
- */
+/** A convenience only: without storage the app follows the system setting. */
 export const appearanceStorage = {
   get(): Appearance | null {
     try {
@@ -28,8 +25,5 @@ export const appearanceStorage = {
   },
 };
 
-/**
- * Runs before React hydrates (inlined in the root layout) so the first paint
- * already uses the saved or system scheme instead of flashing light mode.
- */
+/** Inlined in the root layout before hydration, so the first paint uses the right scheme without a light flash. */
 export const themeBootScript = `(function(){try{var a=localStorage.getItem('${APPEARANCE_KEY}');var d=a==='dark'||((a===null||a==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){}})();`;

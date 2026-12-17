@@ -35,7 +35,7 @@ export async function findCourt(db: Db, owner: Owner, id: string) {
 
 export type Court = NonNullable<Awaited<ReturnType<typeof findCourt>>>;
 
-/** Courts with what the list shows next to each: minutes booked today, games to come and 30 days of revenue. `now` is the facility's clock. */
+/** With today's booked minutes, upcoming games and 30-day revenue. `now` is the facility's clock. */
 export async function findCourtsWithStats(db: Db, owner: Owner, now: string, filter: { id?: string; statuses?: CourtStatus[] }) {
   const today = dateOf(now);
   const tomorrow = addDays(today, 1);
@@ -100,15 +100,21 @@ export async function countBookings(db: Db, owner: Owner, courtId: string) {
 }
 
 /** The court's bookings on a day that hold their slot. */
-export async function findBooked(db: Db, owner: Owner, courtId: string, date: string) {
+/** Every court of the facility, in the order of the courts list. */
+export async function findCourts(db: Db, owner: Owner) {
+  return db.select(columns(owner)).from(courts).where(mine(owner)).orderBy(asc(courts.createdAt), asc(courts.id));
+}
+
+/** Without a court: the bookings of every court that day. */
+export async function findBooked(db: Db, owner: Owner, date: string, courtId?: string) {
   return db
-    .select({ id: bookings.id, startAt: localText(bookings.startAt), endAt: localText(bookings.endAt), customerName: customers.name })
+    .select({ id: bookings.id, courtId: bookings.courtId, startAt: localText(bookings.startAt), endAt: localText(bookings.endAt), customerName: customers.name })
     .from(bookings)
     .innerJoin(customers, eq(customers.id, bookings.customerId))
     .where(
       and(
         eq(bookings.facilityId, owner.facilityId),
-        eq(bookings.courtId, courtId),
+        courtId ? eq(bookings.courtId, courtId) : undefined,
         sql`${bookings.status} <> 'CANCELLED'`,
         sql`${bookings.startAt} >= ${date}`,
         sql`${bookings.startAt} < ${addDays(date, 1)}`,

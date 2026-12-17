@@ -17,10 +17,7 @@ const mine = (owner: Owner) => eq(customers.facilityId, owner.facilityId);
 export type CustomerFilter = 'active' | 'regular' | 'balance' | 'inactive' | 'all';
 export type CustomerSort = 'name' | 'recent' | 'balance' | 'spent';
 
-/**
- * Customers with their totals, worked out in one query however many there are.
- * A balance counts bookings up to today: future games are usually paid at the venue.
- */
+/** One query for all totals; balances count bookings up to today, since future games are paid at the venue. */
 function customersWithTotals(db: Db, owner: Owner, onlyId?: string) {
   const tomorrow = addDays(todayIn(owner.timezone), 1);
   const booked = db

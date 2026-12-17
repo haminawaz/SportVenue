@@ -15,11 +15,7 @@ const SIGN_OUT_TIMEOUT_MS = 10_000;
 type AuthValue = {
   status: Status;
   session: Session | null;
-  /**
-   * `beforeEnter` runs once the credentials are accepted and before the session
-   * opens (opening it sends the owner on to the dashboard), so the login screen
-   * can say hello first.
-   */
+  /** Runs after the credentials are accepted and before the session opens, so the login screen can say hello first. */
   signIn: (email: string, password: string, opts?: { beforeEnter?: (session: Session) => Promise<void> }) => Promise<void>;
   signOut: () => Promise<void>;
   /** Re-reads /api/me, for example after the facility currency or profile changes. */
@@ -76,7 +72,7 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
     });
   }, [clearLocal]);
 
-  /** Only the server can end a cookie session. Never fails: until it succeeds, the marker asks the next page load to try again. */
+  /** Only the server ends a cookie session; never fails, as the marker asks the next page load to retry. */
   const endServerSession = useCallback(() => {
     if (!USE_MOCKS) sessionMarker.set('signingOut');
     pendingSignOut.current = apiRequest('/api/auth/sign-out', { method: 'POST', signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS) }).then(
@@ -105,15 +101,13 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
           setStatus('signedIn');
         }
       } catch {
-        // A 401 has already cleared the session (onUnauthorized). After anything
-        // else, such as being offline, it may still be good on the next load.
+        // A 401 already cleared the session; after anything else (offline) it may still be good on the next load.
         if (!cancelled) setStatus('signedOut');
       }
     };
     void load();
 
-    // All tabs share the cookie. When another tab logs out or in, follow it, so
-    // this one never shows one owner's data while acting as another.
+    // All tabs share the cookie: follow sign-outs and sign-ins elsewhere so no tab shows another owner's data.
     const onStorage = (event: StorageEvent) => {
       if (USE_MOCKS || (event.key !== SESSION_MARKER_KEY && event.key !== null)) return;
       queryClient.clear();
@@ -150,8 +144,7 @@ export function SessionProvider({ children, initialSession }: SessionProviderPro
   }, []);
 
   const signOut = useCallback(async () => {
-    // Signing out locally must always succeed, even offline, so don't wait for
-    // the server. It is asked first, because a demo session needs its token for that.
+    // Local sign-out must work offline, so don't wait for the server; ask it first, as a demo session needs its token.
     endServerSession();
     await clearLocal();
   }, [clearLocal, endServerSession]);

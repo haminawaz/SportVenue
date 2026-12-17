@@ -30,12 +30,7 @@ const LINK_PROBLEMS: Record<string, { title: string; message: string }> = {
 
 type Values = { password: string; confirm: string };
 
-/**
- * Step two of a password reset, opened from the emailed link
- * (/reset-password?token=...). Checks the link first, then asks for the new
- * password twice with the rules shown as a live checklist. On success every
- * existing session of the owner is signed out, including this browser's.
- */
+/** Step two of a reset: checks the link, then sets the password; success signs out every session, this one too. */
 export function ResetPasswordScreen() {
   const token = useSearchParams().get('token') ?? '';
   const { status, signOut } = useAuth();

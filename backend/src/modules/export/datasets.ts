@@ -10,11 +10,7 @@ import { WEEKDAYS } from '../../lib/localTime.ts';
 import { owedOn } from '../bookings/repository.ts';
 import { findFacility } from '../facility/repository.ts';
 
-/**
- * What an owner can take with them: one table for each kind of record. Every
- * query here starts from the facility of the session, like everywhere else.
- * Long tables are read in pieces, so a big facility needs no more memory.
- */
+// Every query is scoped to the session's facility; long tables are read in pages to bound memory.
 
 const PIECE = 2_000;
 

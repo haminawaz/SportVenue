@@ -7,11 +7,7 @@ export type UserFacingError = {
   retryable: boolean;
 };
 
-/**
- * Maps any thrown error to copy that is safe to show a user.
- * Backend messages are shown only for 409 conflicts and 422 validation
- * errors, which the backend writes for end users.
- */
+/** Safe user-facing copy; backend messages show only for 409 and 422, which the backend writes for end users. */
 export function toUserFacingError(error: unknown, fallbackTitle = 'Something went wrong'): UserFacingError {
   if (error instanceof NetworkError) {
     return { title: "Can't reach SportVenue", message: 'Check your connection and try again.', retryable: true };

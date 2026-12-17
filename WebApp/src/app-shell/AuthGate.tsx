@@ -7,18 +7,7 @@ import { routes } from '@/navigation/routes';
 import { useAuth } from '@/session/SessionProvider';
 import { Spinner } from '@/ui/Spinner';
 
-/**
- * Route protection, standing in for Expo Router's Stack.Protected: signed-in
- * screens need a session, and signed-out screens (the marketing page, log in,
- * get started) are only for visitors. Anyone on the wrong side is sent to the
- * other side's first screen.
- *
- * The session is only known in the browser, so the server always renders the
- * "loading" state. Signed-out screens render straight away in that state, so
- * their prerendered HTML carries the real page for visitors and crawlers; an
- * owner who turns out to be signed in is then sent on to the dashboard.
- * Signed-in screens wait for the session.
- */
+/** Signed-out screens render while the session loads, so prerendered HTML has the real page; signed-in ones wait. */
 export function AuthGate({ require, children }: { require: 'signedIn' | 'signedOut'; children: ReactNode }) {
   const { status } = useAuth();
   const router = useRouter();

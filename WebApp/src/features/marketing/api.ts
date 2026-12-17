@@ -17,17 +17,13 @@ export type DemoRequest = {
   note?: string;
 };
 
-/** This device's time zone if it is one we offer, because that is most likely where the facility is. The owner can change it in the facility settings. */
+/** This device's time zone if we offer it, since the facility is most likely there. */
 function likelyTimeZone() {
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return REGION.timeZones.includes(here) ? here : REGION.timeZone;
 }
 
-/**
- * Public endpoints: no session needed. "Get started" signs the owner up: the
- * account waits for approval, and the answer is the same if the email already
- * has one. The other two are requests we answer by hand.
- */
+/** Public endpoints; sign-up answers the same whether or not the email already has an account. */
 export function useRequestDemo() {
   return useMutation({
     mutationFn: ({ intent = 'start', ...input }: DemoRequest) =>
@@ -44,11 +40,7 @@ export function useResendVerification() {
   });
 }
 
-/**
- * Forgot password. The answer is the same whether or not the email has an
- * account. Demo builds have no inbox, so the mock server also returns the
- * reset link's token for the app to offer directly.
- */
+/** Same answer for any email; the mock server also returns the token because demo builds have no inbox. */
 export type ForgotPasswordResponse = { demoResetToken?: string };
 
 export function useForgotPassword() {
@@ -69,11 +61,7 @@ export function useResetLink(token: string) {
   });
 }
 
-/**
- * Confirms the email behind a link, and says whether that account is already
- * active or still waiting for approval. A 410 means invalid, expired or
- * already used (see the error code).
- */
+/** Confirms the email and says if the account is active or awaiting approval; 410 means invalid, expired or used. */
 export function useVerifyEmail() {
   return useMutation({
     mutationFn: (token: string) => apiRequest<{ status: 'PENDING' | 'ACTIVE' }>('/api/auth/verify-email', { method: 'POST', body: { token } }),

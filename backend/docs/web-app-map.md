@@ -43,7 +43,7 @@ Which screen of the web app does what, through which endpoint, with which tables
 | Screen | Action | Data | Endpoint | Tables |
 | --- | --- | --- | --- | --- |
 | Bookings | List, filter, search | Dates, court, status, text, order | `GET /api/bookings` | `bookings`, `courts`, `customers` |
-| | Day view of all courts | Date | `GET /api/courts`, `GET /api/courts/:id/availability` | `courts`, `bookings`, `facility_hours`, `pricing_rules` |
+| | Day view of all courts | Date | `GET /api/courts`, `GET /api/courts/availability` | `courts`, `bookings`, `facility_hours`, `pricing_rules` |
 | New booking | Choose a customer, or add one | Text | `GET /api/customers`, `POST /api/customers` | `customers` |
 | | Choose a slot | Court, date | `GET /api/courts/:id/availability` | as above |
 | | See the price | Court, start, end, discount | `POST /api/bookings/quote` | `courts`, `pricing_rules`, `discounts` |

@@ -1,9 +1,4 @@
-/**
- * Demo account security: each owner's password and the password-reset links
- * the mock server hands out. Kept in localStorage where there is one (web and
- * Expo web) so a reset link opened in a new tab still works after a reload;
- * in memory on native, where the app stays running while the link is open.
- */
+/** Demo passwords and reset links, in localStorage where there is one so a reset link works in a new tab. */
 
 import { DEMO_PASSWORD } from './db';
 

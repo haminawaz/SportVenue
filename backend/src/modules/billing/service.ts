@@ -36,10 +36,7 @@ export function formatPrice({ price, currency, interval, intervalCount: n }: { p
 
 /** A facility's plan. Nothing here charges a card: renewing is a request that a person decides on. */
 export function createBillingService({ config, db, mailer, limits, notifications, background }: Dependencies) {
-  /**
-   * Changes a facility's terms and tells the owner what they are now, in the app
-   * and by email. The change stands even if the email fails: `mailError` says so.
-   */
+  /** Changes terms and notifies the owner; the change stands even if the email fails (see `mailError`). */
   async function change(facilityId: string, apply: (tx: Transaction) => Promise<void>, describe: (after: Terms) => { title: string; body: string }, { check, record }: ChangeOptions = {}) {
     const { terms, news } = await inTransaction(db, async (tx) => {
       // Two changes to one facility take turns, so the second sees what the first did.

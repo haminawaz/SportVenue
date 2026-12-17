@@ -62,13 +62,7 @@ type RangeCalendarProps = {
   onPick: (date: CalendarDate) => void;
 };
 
-/**
- * A month grid for picking a date range: weeks start on Monday, days after
- * `max` are disabled, and the days between the two ends are highlighted (as a
- * preview while choosing the last day). Arrow keys move by day and week, Page
- * Up and Page Down by month, Home and End to the start and end of the week.
- * It takes focus on the start day (or the latest day) when it mounts.
- */
+/** Weeks start Monday; arrows move by day/week, Page Up/Down by month, Home/End to week ends; focuses on mount. */
 export function RangeCalendar({ start, end, max, today, months = 2, onPick }: RangeCalendarProps) {
   const [focused, setFocused] = useState<CalendarDate>(() => end ?? start ?? (today <= max ? today : max));
   // The last month shown holds the focused day, so recent days are in view.

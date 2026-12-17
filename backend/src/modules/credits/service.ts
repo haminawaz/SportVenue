@@ -20,10 +20,7 @@ export function createCreditService({ db, bookings }: { db: Database; bookings: 
       return { balance, credits };
     },
 
-    /**
-     * Turns what is due back on a booking into credit. What becomes credit is
-     * no longer due, so it cannot be given back as well.
-     */
+    /** Converted credit is no longer due, so it cannot also be refunded. */
     async convert(owner: Owner, bookingId: string, { amount, note }: { amount: number; note?: string | null }) {
       const money = (value: number) => formatMoney(value, owner.currency);
       await inTransaction(db, async (tx) => {

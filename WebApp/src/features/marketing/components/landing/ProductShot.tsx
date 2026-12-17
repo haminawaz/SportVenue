@@ -18,10 +18,7 @@ type ProductShotProps = {
   bare?: boolean;
 };
 
-/**
- * A real screenshot of the SportVenue app (seeded sample facility), shown in
- * the visitor's theme: the light capture in light mode, the dark one in dark.
- */
+/** Real app screenshot (seeded sample facility) matching the visitor's light or dark theme. */
 /** The frame around a screenshot: hairline edge, card radius, soft shadow in light mode. */
 export const SHOT_FRAME = 'overflow-hidden rounded-card border border-border-strong/70 bg-surface shadow-[0_24px_60px_-20px_rgba(42,33,23,0.25)] dark:shadow-none';
 

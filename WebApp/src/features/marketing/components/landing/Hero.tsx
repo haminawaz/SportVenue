@@ -22,12 +22,7 @@ const SPORTS = ['padel', 'tennis', 'futsal', 'squash'];
 /** Staggered entrance: copy, actions, then the product (static under reduced motion). */
 const rise = (i: number): CSSProperties => ({ animationDelay: `${i * 90}ms` });
 
-/**
- * Left-aligned copy with one action pair (and, on wide screens, a padel court
- * that draws itself beside it), then the real dashboard. The
- * screenshot is cropped by a fade so the page continues below it without a
- * hard edge; the headline and actions always sit above the fold.
- */
+/** Copy and actions stay above the fold; the dashboard screenshot fades out so the page flows on below it. */
 export function Hero({ links }: HeroProps) {
   return (
     <div id="top" className="overflow-hidden pt-14 sm:pt-20 lg:pt-24">
@@ -60,7 +55,7 @@ export function Hero({ links }: HeroProps) {
           </GlareHover>
           <Button label="Book a demo" variant="secondary" size="lg" href={links.bookDemo} onPress={notePush} />
         </div>
-        {/* Beside the copy from lg up, out of the flow so the copy keeps its width; the copy is never wider than 640px. */}
+        {/* Out of flow from lg up so the copy keeps its width (never wider than 640px). */}
         <CourtSketch className="absolute top-1/2 right-8 hidden aspect-2/1 w-[calc(100%-704px)] max-w-140 -translate-y-1/2 lg:block" />
       </div>
 

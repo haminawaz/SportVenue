@@ -7,12 +7,7 @@ import { facilities } from './facilities.ts';
 export const subscriptionStatus = pgEnum('subscription_status', ['ACTIVE', 'TRIALING', 'PAST_DUE', 'CANCELLED']);
 export const billingInterval = pgEnum('billing_interval', ['MONTH', 'YEAR']);
 
-/**
- * Plans, for every facility. They are data, so that an admin can add and change
- * them without a release. `approved` tells a decision from a placeholder, such
- * as the demo plan of a database from before the first release. A facility's
- * own terms are in `subscriptions`.
- */
+/** Plans are data, edited in the panel; `approved = false` marks a placeholder, not a decision. */
 export const plans = pgTable(
   'plans',
   {
@@ -47,15 +42,7 @@ export const plans = pgTable(
   ],
 );
 
-/**
- * The terms a facility is on, copied from an approved plan when somebody gave it
- * to them. Nothing that happens to the plan later changes them. A facility
- * without a row here has no plan, and no limits. Nothing charges a card.
- *
- * For a trial, `renews_on` is the first day it no longer covers. A paid plan is
- * due for renewal that day, and goes on working for `grace_days` after it. A trigger
- * writes every change to `billing_changes`, and refuses one that names nobody.
- */
+/** Terms copied from a plan, untouched by later plan edits; a trigger logs every change and refuses unnamed ones. */
 export const subscriptions = pgTable(
   'subscriptions',
   {
@@ -64,7 +51,7 @@ export const subscriptions = pgTable(
       .references(() => facilities.id, { onDelete: 'cascade' }),
     planId: uuid('plan_id').references(() => plans.id, { onDelete: 'restrict' }),
     plan: text().notNull(),
-    /** Since when these terms count. Null for old rows copied from a plan nobody had approved: they count for nothing. */
+    /** Null for old rows copied from an unapproved plan: those terms count for nothing. */
     termsFixedAt: moment('terms_fixed_at'),
     status: subscriptionStatus().notNull(),
     price: money('price').notNull(),
@@ -127,11 +114,7 @@ export const planRequests = pgTable(
   ],
 );
 
-/**
- * Every change to `plans` and `subscriptions`, written by a trigger, so also
- * one made by hand. Rows cannot be changed or deleted. No foreign keys: it
- * outlives what it describes.
- */
+/** Append-only, written by a trigger; no foreign keys so it outlives what it describes. */
 export const billingChanges = pgTable(
   'billing_changes',
   {

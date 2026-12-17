@@ -76,10 +76,7 @@ export function formatNumber(n: number, maxFractionDigits = 1): string {
   }
 }
 
-/**
- * Facility-aware formatters. Currency and timezone come from the session,
- * so a change in facility settings re-renders every amount and time.
- */
+/** Currency and zone come from the session, so a facility settings change re-renders every amount and time. */
 export function useFormat() {
   const { session } = useAuth();
   const currency = session?.facility.currency ?? REGION.currency;

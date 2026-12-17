@@ -17,10 +17,7 @@ type Options<TVars, TData> = {
   onSuccess?: (data: TData, vars: TVars) => void;
 };
 
-/**
- * Mutations never assume success: feedback and cache refresh happen only
- * after the server responds OK. Errors surface as a toast with safe copy.
- */
+/** Feedback and cache refresh only after the server says OK; errors become a toast with safe copy. */
 export function useAppMutation<TVars = void, TData = unknown>({
   mutationFn,
   invalidate = [],

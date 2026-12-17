@@ -1,14 +1,4 @@
-/**
- * A padel court that draws itself, flat vector: each pen path is drawn, its
- * fill lands when the path closes, and the path line goes. Pure: the same size,
- * progress and palette always paint the same pixels.
- *
- * Court to the rules: 20 x 10 m, net at 10 m (0.88 m in the middle, 0.92 m at
- * the posts), service lines 6.95 m from the net, the centre line running 0.2 m
- * past them; back walls 3 m of glass under 1 m of mesh; side walls glass 2 m
- * long at 3 m then 2 m at 2 m from each end, mesh in between. Projected by hand
- * through a pinhole from behind one corner.
- */
+/** Pure padel-court drawing to the rules (20 x 10 m), projected by hand from behind one corner. */
 
 type V3 = [number, number, number];
 type P = [number, number];
@@ -152,7 +142,7 @@ const LINES: [V3, V3][] = [
   ],
 ];
 
-// ---------------------------------------------------------------- the marks, in paint order, each with its moment
+// The marks, in paint order, each with its moment.
 type Colour = keyof CourtSketchPalette;
 export type Mark =
   /** A fill that lands at `at` (0..1 of the drawing). */

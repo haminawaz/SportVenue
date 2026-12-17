@@ -5,11 +5,7 @@ import { ownerOf } from './owner.ts';
 
 const ID = '[^/]+';
 
-/**
- * What an owner can still change after their trial: finish what they already
- * have, keep people's details right, look after their own account, and renew.
- * Everything that is not listed is refused, so a new route is too.
- */
+/** Writes still allowed after the trial; anything not listed, including a new route, is refused. */
 const ALWAYS_ALLOWED = [
   // The owner's account
   'PATCH /api/me',

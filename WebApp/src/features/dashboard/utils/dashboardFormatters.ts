@@ -3,10 +3,7 @@ import { addDays, daysBetween, formatCalendarDate, formatMonthDay, startOfWeek, 
 
 import type { DateRange, DateRangePreset, RecommendedAction } from '../types/facilityDashboard.types';
 
-/**
- * Range rules for the dashboard filter, matching the report API: past and
- * present only, at most one year (366 days, so a leap year fits).
- */
+/** Matches the report API: past and present only, at most 366 days so a leap year fits. */
 export const RANGE_RULES = { allowFuture: false, maxRangeDays: 366 } as const;
 
 /** Every preset runs from the start of its period up to today. Quarters are calendar quarters (Jan, Apr, Jul, Oct). */
@@ -29,11 +26,7 @@ export function buildPresetRange(preset: Exclude<DateRangePreset, 'custom'>, tod
   }
 }
 
-/**
- * The last day of the calendar week, month or quarter a preset covers (its
- * Sunday, month end or quarter end), so the revenue chart can show the rest of
- * it with what is already booked. Null for Today, This year and custom ranges.
- */
+/** Last day of the preset's calendar week, month or quarter, for the chart's booked days; null otherwise. */
 export function calendarPeriodEnd(preset: DateRangePreset, today: CalendarDate): CalendarDate | null {
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
@@ -56,23 +49,13 @@ export type Comparison = { startDate: CalendarDate; endDate: CalendarDate; label
 
 const weekdayName = new Intl.DateTimeFormat(REGION.locale, { timeZone: 'UTC', weekday: 'long' });
 
-/**
- * The same days of the week, whole weeks earlier: at least `weeks`, and always
- * far enough back that the two stretches don't overlap.
- */
+/** The same weekdays at least `weeks` earlier, always far enough back that the two ranges don't overlap. */
 function weeksEarlier(range: DateRange, weeks: number): Pick<Comparison, 'startDate' | 'endDate'> {
   const days = 7 * Math.max(weeks, Math.ceil((daysBetween(range.startDate, range.endDate) + 1) / 7));
   return { startDate: addDays(range.startDate, -days), endDate: addDays(range.endDate, -days) };
 }
 
-/**
- * What a period is compared with, like for like and weekday for weekday,
- * because a venue's Saturdays look nothing like its Tuesdays: today against
- * the same weekday last week, this week so far against the same days last
- * week, this month (quarter, year) so far against the same weekdays 4 (13, 52)
- * weeks earlier. A custom range is compared with the period of the same
- * length just before it.
- */
+/** Compares weekday for weekday, since Saturdays differ from Tuesdays; custom ranges use the period just before. */
 export function comparisonFor(range: DateRange): Comparison {
   switch (range.preset) {
     case 'today': {
@@ -127,7 +110,7 @@ export const PRESET_TITLES: Record<Exclude<DateRangePreset, 'custom'>, string> =
 
 const span = (range: DateRange) => (range.startDate === range.endDate ? formatMonthDay(range.endDate) : `${formatMonthDay(range.startDate)} - ${formatMonthDay(range.endDate)}`);
 
-/** Label for the selected period, for example "Today, Sep 29", "This month, Sep 1 - Sep 29" or "Aug 3, 2026 - Sep 29, 2026". */
+/** Label for the period, e.g. "Today, Sep 29" or "Aug 3, 2026 - Sep 29, 2026". */
 export function rangeLabel(range: DateRange): { title: string; detail: string } {
   if (range.preset === 'custom') {
     return {
@@ -150,11 +133,7 @@ export function percentTrend(change: number | null | undefined, against: string,
   return { direction, text: `${change > 0 ? '+' : '-'}${abs}% ${short}`, a11y: `${direction} ${abs} percent ${against}` };
 }
 
-/**
- * Human text for a backend recommendation. Returns null for anything the
- * app does not know how to phrase; the UI then shows no suggestion rather
- * than inventing one.
- */
+/** Null for any recommendation the app cannot phrase, so the UI shows none rather than inventing one. */
 export function recommendationText(action: RecommendedAction | undefined, format: (amount: number) => string): string | null {
   if (!action) return null;
   const value =

@@ -5,12 +5,7 @@ import { Button } from '@/ui/Button';
 
 import { Eyebrow, Lede, Section, SectionTitle, type LandingLinks } from './LandingScroll';
 
-/**
- * Pricing and the closing call to action in one place: plans are quoted per
- * facility, so the section offers a quote or a demo instead of a price table.
- * The card lights up under the pointer (React Bits SpotlightCard) and the main
- * action catches a glare on hover (GlareHover).
- */
+/** Plans are quoted per facility, so this offers a quote or a demo instead of a price table. */
 export function Pricing({ links }: { links: LandingLinks }) {
   return (
     <Section id="pricing">

@@ -13,11 +13,7 @@ import type { AuthService } from '../auth/service.ts';
 import { hasEnded, lastDay, phase, type Phase } from '../billing/repository.ts';
 import { record } from './audit.ts';
 
-/**
- * Owners as the platform sees them: the account, the facility it runs and the
- * plan. Nothing a facility keeps about its customers, bookings or money is read
- * anywhere in this folder.
- */
+// Privacy: nothing about a facility's customers, bookings or money is read anywhere in this folder.
 
 export type OwnerStatus = (typeof users.status.enumValues)[number];
 export const APPROVALS = { PENDING: ['PENDING'], APPROVED: ['ACTIVE', 'DISABLED'], REJECTED: ['REJECTED'] } as const satisfies Record<string, OwnerStatus[]>;
@@ -62,11 +58,7 @@ export const planNow = {
   lastDay: ifPlan<string>(lastDay),
 };
 
-/**
- * The plan somebody asked for. Null when it is the one they have: "Ask to renew"
- * in the web app sends the id of that plan if it is still on offer, and none if
- * it is not, and both mean the same.
- */
+/** The requested plan, or null when it is their current one (both forms of "Ask to renew" mean that). */
 const ifOther = <T>(value: SQL | typeof plans.name | typeof planRequests.planId) =>
   sql<T | null>`case when ${subscriptions.termsFixedAt} is null or ${planRequests.planId} is distinct from ${subscriptions.planId} then ${value} end`;
 export const requestedPlan = ifOther<string>(plans.name);
@@ -173,7 +165,7 @@ const sent = (mail: Promise<unknown>) =>
     () => false,
   );
 
-/** Letting owners in and keeping them out. Plans are not changed here, except that approval starts the trial, as it always did. */
+/** Account status only; plans are not changed here, except that approval starts the trial. */
 export function createOwnersAdmin({ db, auth, mailer }: Dependencies) {
   /** Holds the account until the transaction ends, so two decisions about one owner take turns. */
   async function lockOwner(tx: Transaction, id: string) {

@@ -46,11 +46,7 @@ export const discounts = pgTable(
     code: text(),
     kind: discountKind().notNull(),
     value: money('value').notNull(),
-    /**
-     * Empty means every court. Not a foreign key on purpose: if a listed court is
-     * deleted, its id stays, because removing the last one would widen the
-     * discount to every court. The app shows such an id as "Deleted court".
-     */
+    /** Empty means every court. No foreign key: dropping a deleted court's id could widen it to every court. */
     courtIds: uuid('court_ids')
       .array()
       .notNull()

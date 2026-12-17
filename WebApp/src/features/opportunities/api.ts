@@ -19,7 +19,7 @@ export function useOpportunities(status?: OpportunityStatus[]) {
 }
 
 export function useOpportunity(id: string) {
-  return useQuery({ queryKey: [...qk.opportunities, 'detail', id], queryFn: () => opportunitiesService.get(id) });
+  return useQuery({ queryKey: [...qk.opportunities, 'detail', id], queryFn: () => opportunitiesService.get(id), staleTime: 15_000 });
 }
 
 const messages = { start: 'Marked as in progress', resolve: 'Opportunity resolved', dismiss: 'Opportunity dismissed', reopen: 'Opportunity reopened' } as const;

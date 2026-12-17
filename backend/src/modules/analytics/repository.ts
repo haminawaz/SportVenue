@@ -7,10 +7,7 @@ import type { Owner } from '../../http/owner.ts';
 import { addDays, todayIn } from '../../lib/localTime.ts';
 import { isUnpaid, owed } from '../bookings/repository.ts';
 
-/**
- * The sums behind the report. PostgreSQL does the adding up, so a busy year
- * costs a few hundred short rows instead of every booking.
- */
+// PostgreSQL does the sums, so a busy year costs a few hundred rows instead of every booking.
 
 export type Period = { startDate: string; endDate: string };
 

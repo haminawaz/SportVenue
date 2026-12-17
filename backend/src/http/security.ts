@@ -50,11 +50,7 @@ const requireJson: RequestHandler = (req, _res, next) => {
 
 type Options = { origin: string; cookie: SessionCookie; limiter: RequestLimiter; log: Logger };
 
-/**
- * Headers, CORS, the per-IP request limit, the CSRF check and body parsing, for
- * every request. Goes before any route. `origin` is the one site that may call
- * them: the web app, or the Super Admin panel for its own part.
- */
+/** Mount before any route; `origin` is the one site allowed to call this API (web app or admin panel). */
 export function useSecurity(router: IRouter, { origin, cookie, limiter, log }: Options) {
   router.use(
     noStore,

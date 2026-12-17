@@ -22,11 +22,7 @@ type ModalProps = {
 
 const SIZE = { sm: 'max-w-[420px]', md: 'max-w-[520px]', lg: 'max-w-[720px]' };
 
-/**
- * A centred dialog with a title bar, scrollable body and a footer for actions.
- * With nothing in the body (a plain confirmation), it is left out along with
- * the dividers, so the message sits straight above the actions.
- */
+/** With an empty body, the body and dividers are left out so the message sits right above the actions. */
 export function Modal({ visible, title, description, onClose, children, footer, size = 'md', role = 'dialog' }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();

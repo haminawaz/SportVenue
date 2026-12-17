@@ -29,12 +29,7 @@ type Place = { top: number; left: number; width: number; months: 1 | 2; maxHeigh
 const GUTTER = 16;
 const FOCUSABLE = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/**
- * Period filter: Today, This week, This month, This quarter and This year as
- * a segmented control, plus a custom range picked on a calendar. The first
- * click sets the first day, the second the last day (an earlier day starts
- * over), and Apply shows that range.
- */
+/** Period presets plus a custom range: first click sets the start, second the end (an earlier day starts over). */
 export function DateRangeSelector({ value, today, onChange }: DateRangeSelectorProps) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);

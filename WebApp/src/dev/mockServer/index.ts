@@ -1,10 +1,4 @@
-/**
- * DEMO MOCK SERVER.
- *
- * Answers apiRequest() in place of the network when USE_MOCKS is on
- * (see config/env.ts). Answers like the backend, with server-side validation,
- * owner authentication and calculations, so every app flow can be exercised.
- */
+/** Demo mock server: answers apiRequest() like the backend when USE_MOCKS is on (see config/env.ts). */
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- request bodies are untyped JSON; each route validates the fields it reads. */
 
@@ -90,8 +84,7 @@ export async function handleMockRequest(req: Req): Promise<unknown> {
   const pub = match(publicRoutes);
   if (pub) return clone(pub.r.handler({ req, params: pub.params, user: undefined as never, body, q }));
 
-  // The in-memory session table empties on every JS reload; accept our own
-  // well-formed dev tokens again so a reload doesn't sign you out. Dev only.
+  // Sessions empty on every reload; accept our own well-formed dev tokens again so a reload keeps you signed in.
   if (req.token && !db.sessions.has(req.token)) {
     const match = /^mock\.(user_[a-z]+)\.(\d+)$/.exec(req.token);
     if (match && db.users.some((u) => u.id === match[1]) && !issuedBeforePasswordChange(match[1], Number(match[2]))) db.sessions.set(req.token, match[1]);
@@ -196,11 +189,7 @@ route('POST', '/api/auth/sign-in', ({ body }) => {
   return { accessToken: token };
 }, true);
 
-/**
- * Forgot password. Always answers the same way, so the response never says
- * whether an account exists. A real backend emails the link; the demo has no
- * inbox, so it returns the link's token for the app to offer in demo mode.
- */
+/** Answers the same either way so it never reveals an account; the demo returns the token since it has no inbox. */
 route('POST', '/api/auth/forgot-password', ({ body }) => {
   const email = String(body.email ?? '').trim().toLowerCase();
   if (!EMAIL.test(email)) throw invalid({ email: 'Enter a valid email address.' });
@@ -292,7 +281,7 @@ route('GET', '/api/analytics', ({ q }) => {
   // Optional: the rest of a calendar week, month or quarter whose bookings are already in.
   const ahead = q.aheadUntil;
   if (ahead !== undefined && (!DATE.test(ahead) || ahead <= q.endDate || daysBetween(q.endDate, ahead) > 92)) throw invalid({ aheadUntil: 'Choose a day up to three months after the period.' });
-  // Optional: the period to compare with (for example the same days last week). It must end before the period starts.
+  // Optional period to compare with; it must end before the period starts.
   let compare: { startDate: string; endDate: string } | undefined;
   if (q.compareStartDate !== undefined || q.compareEndDate !== undefined) {
     const [cs, ce] = [q.compareStartDate ?? '', q.compareEndDate ?? ''];
@@ -386,6 +375,11 @@ route('POST', '/api/courts', (ctx) => {
   db.subscription.courtsUsed = db.courts.length;
   logPricing(ctx, 'COURT_RATE', court.name, `Created with a base rate of ${fmtMoney(court.hourlyRate)} per hour`);
   return courtSummaryView(court);
+});
+// Before /api/courts/:id, which would take "availability" for an id.
+route('GET', '/api/courts/availability', ({ q }) => {
+  if (!DATE.test(q.date ?? '')) throw invalid({ date: 'Choose a date.' });
+  return db.courts.map((court) => availability(court, q.date));
 });
 route('GET', '/api/courts/:id', ({ params }) => courtSummaryView(findCourt(params.id)));
 route('PATCH', '/api/courts/:id', (ctx) => {
@@ -988,12 +982,7 @@ route('POST', '/api/billing/requests', ({ body }) => {
 
 /* ------------------------------------------------------------------ help chats */
 
-/*
- * The help assistant's chat history, per owner. The real backend keeps these
- * in its database; here they live in memory, so they last until the page
- * reloads. Only the structure of a chat is stored (questions and dates), never
- * the figures an answer shows.
- */
+/* Help chats in memory per owner; only their structure is stored, never the figures an answer shows. */
 const helpChats = new Map<string, HelpChat[]>();
 const chatsOf = (userId: string) => {
   let list = helpChats.get(userId);
@@ -1016,7 +1005,7 @@ function helpMessage(raw: Record<string, unknown>, at: string): HelpMessage {
   }
   return { ...(raw as NewHelpMessage), id: newId('msg'), at } as HelpMessage;
 }
-// strictly increasing, so the "most recently used first" order is never a tie between two chats touched in the same millisecond
+// Strictly increasing, so "most recently used first" never ties within one millisecond.
 let helpClock = 0;
 const helpNow = () => {
   helpClock = Math.max(Date.now(), helpClock + 1);

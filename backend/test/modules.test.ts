@@ -152,6 +152,26 @@ describe('courts', () => {
     const { slots } = await jo.get<{ slots: object[] }>(`/api/courts/${court.id}/availability?date=${date}`);
     expect(slots.slice(1, 5)).toMatchObject([{ status: 'FREE', rate: 48 }, { status: 'BOOKED', customerName: 'James Carter' }, { status: 'BOOKED' }, { status: 'FREE' }]);
   });
+
+  test('the day of every court at once is the day of each court, and only of this facility', async () => {
+    const first = await jo.post<Entity>('/api/courts', COURT);
+    const second = await jo.post<Entity>('/api/courts', { ...COURT, name: 'Court 2', slotMinutes: 90 });
+    const closed = await jo.post<Entity>('/api/courts', { ...COURT, name: 'Court 3' });
+    await jo.patch(`/api/courts/${closed.id}`, { status: 'MAINTENANCE' });
+    const rule = { weekdays: [0, 1, 2, 3, 4, 5, 6], startTime: '18:00', endTime: '22:00', active: true };
+    await jo.post('/api/pricing/rules', { ...rule, name: 'All evenings', courtId: null, hourlyRate: 100 });
+    await jo.post('/api/pricing/rules', { ...rule, name: 'Evening peak', courtId: second.id, hourlyRate: 64 });
+    const customer = await jo.post<Entity>('/api/customers', CUSTOMER);
+    const date = addDays(today(), 1);
+    await jo.post('/api/bookings', { courtId: first.id, customerId: customer.id, startAt: `${date}T10:00`, endAt: `${date}T11:30` });
+    await jo.post('/api/bookings', { courtId: second.id, customerId: customer.id, startAt: `${date}T19:00`, endAt: `${date}T20:30` });
+
+    const each = await Promise.all([first, second, closed].map((c) => jo.get(`/api/courts/${c.id}/availability?date=${date}`)));
+    expect(await jo.get(`/api/courts/availability?date=${date}`)).toEqual(each);
+    const sam = await asOwner(t, 'sam@hilltop.example');
+    expect(await sam.get(`/api/courts/availability?date=${date}`)).toEqual([]);
+    expect((await errorsOf('GET', '/api/courts/availability?date=tomorrow')).fieldErrors).toEqual({ date: 'Choose a date.' });
+  });
 });
 
 describe('customers', () => {

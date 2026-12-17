@@ -44,12 +44,7 @@ function Fold({ label, count, open, onToggle, strong, children }: { label: strin
   );
 }
 
-/**
- * "Choose a topic": the areas of the app. Picking one shows its questions in
- * two folds, records to look up (open) and how to do things (folded); picking
- * a question asks it straight away. The whole picker folds into one line once
- * a question is asked, so the answer stays in view.
- */
+/** Topic picker; it folds into one line once a question is asked so the answer stays in view. */
 export function TopicPicker({
   open,
   onToggle,

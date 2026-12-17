@@ -43,10 +43,7 @@ function setNavLayout(layout: NavLayout) {
   listeners.forEach((l) => l());
 }
 
-/**
- * The owner's navigation layout, remembered in this browser (a convenience
- * only: without storage it is the sidebar). The server always renders the sidebar.
- */
+/** Remembered in this browser as a convenience only; the server always renders the sidebar. */
 export function useNavLayout(): [NavLayout, (layout: NavLayout) => void] {
   const layout = useSyncExternalStore<NavLayout>(
     subscribe,

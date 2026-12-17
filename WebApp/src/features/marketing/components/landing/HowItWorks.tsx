@@ -8,11 +8,7 @@ const STEPS = [
   { title: 'Collect and grow', body: 'Record payments as they come in, follow up on what is still owed, and use analytics to fill the hours that sit empty.' },
 ];
 
-/**
- * Headline, then the three steps as cards in a row (stacked on phones). Each
- * card lights up in brand green under the pointer or keyboard focus (React Bits
- * SpotlightCard).
- */
+/** Three step cards that light up under pointer or focus (React Bits SpotlightCard). */
 export function HowItWorks() {
   return (
     <Section id="how" className="gap-12">

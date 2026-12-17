@@ -6,11 +6,7 @@ import { WifiSlash } from '@phosphor-icons/react';
 
 import { AppText } from './AppText';
 
-/**
- * Floating pill while offline. Cached data stays on screen underneath.
- * TanStack Query follows the browser's online/offline events, so queries
- * pause while offline and refetch on reconnect.
- */
+/** Cached data stays on screen; queries pause while offline and refetch on reconnect. */
 export function OfflineBanner() {
   const online = useSyncExternalStore(
     (onChange) => onlineManager.subscribe(onChange),

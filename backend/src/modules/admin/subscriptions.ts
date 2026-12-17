@@ -42,16 +42,13 @@ type Change = {
   ownerId: string;
   /** When the terms on the screen were last changed. Null if there were none. */
   version: Date | null;
-  /**
-   * When the request on the screen was made, null if there was none. For what
-   * answers one: renewing and giving a plan close it. Leave it out otherwise.
-   */
+  /** Time of the on-screen request (null if none); only for renewing or giving a plan, which close it. */
   requestedAt?: Date | null;
   action: AuditAction;
   details?: object;
 };
 
-/** Giving, renewing and cancelling plans. The rules are in the billing service. This adds who did it, and that they saw the latest. */
+/** Rules live in the billing service; this adds the actor and the check that they saw the latest terms. */
 export function createSubscriptionsAdmin({ db, billing }: { db: Database; billing: BillingService }) {
   /** Renewing twice would add two periods, so a second click, or a second tab, has to be refused. */
   async function checkVersion(tx: Transaction, facilityId: string, version: Date | null) {
@@ -62,7 +59,7 @@ export function createSubscriptionsAdmin({ db, billing }: { db: Database; billin
     if ((now?.at.getTime() ?? null) !== (version?.getTime() ?? null)) throw conflict('This subscription has changed in the meantime. Reload and check it again.', 'CHANGED');
   }
 
-  /** The answer has to be to the request that was on the screen, not to one the owner made since. Holds it, so they cannot replace it now. */
+  /** Locks the on-screen request so the owner cannot replace it while it is answered. */
   async function checkRequest(tx: Transaction, facilityId: string, seen: Date | null) {
     const [open] = await tx
       .select({ plan: requestedPlan, by: planRequests.requestedBy, at: planRequests.requestedAt })

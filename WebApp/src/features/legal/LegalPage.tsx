@@ -116,10 +116,7 @@ function Block({ block }: { block: LegalBlock }) {
   );
 }
 
-/**
- * A legal document page (privacy, terms, cookies). Rendered on the server so
- * the full text is in the HTML, and readable signed in or signed out.
- */
+/** Server-rendered so the full text is in the HTML; readable signed in or out. */
 export function LegalPage({ doc }: { doc: LegalDocument }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">

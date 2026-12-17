@@ -1,11 +1,7 @@
 import { addDays, formatMonthDay, startOfWeek, type CalendarDate } from '@/lib/datetime';
 import { routes, type Href } from '@/navigation/routes';
 
-/**
- * The questions the help assistant answers from live data. Each one runs a
- * real API call (see HelpResult.tsx); the ones with `dates` first ask which
- * days to look at.
- */
+/** Questions answered from live data (see HelpResult.tsx); those with `dates` ask which days first. */
 export type DataTopic = {
   id: string;
   question: string;
@@ -28,11 +24,7 @@ export const DATA_TOPICS: DataTopic[] = [
   { id: 'customer-balances', question: 'Which customers owe money?', dates: false, link: { label: 'Open Customers', href: routes.customers } },
 ];
 
-/**
- * "Questions About:" — the areas of the app, each with its questions: records
- * to look up (data questions) first, then how to do things (how-to answers).
- * Every question belongs to at least one area.
- */
+/** Areas of the app with their questions, data questions first; every question belongs to at least one area. */
 export type HelpModule = { id: string; label: string; questions: string[] };
 
 export const HELP_MODULES: HelpModule[] = [

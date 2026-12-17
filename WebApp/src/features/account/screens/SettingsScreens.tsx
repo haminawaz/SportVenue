@@ -120,7 +120,7 @@ export function ProfileScreen() {
     await form.submit(async (v) => {
       const saved = await save.mutateAsync({ firstName: v.firstName.trim(), lastName: v.lastName.trim(), email: v.email.trim().toLowerCase(), phone: v.phone.trim() || undefined });
       await refreshSession();
-      // What the server saved becomes the new baseline, so the form is clean again. A new email is not in it until it is confirmed.
+      // The saved values become the new baseline; a new email only appears once it is confirmed.
       form.reset({ firstName: saved.user.firstName, lastName: saved.user.lastName, email: saved.user.email, phone: saved.user.phone ?? '' });
     });
     setSaving(false);

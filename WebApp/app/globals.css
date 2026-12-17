@@ -3,10 +3,7 @@
 /* dark: follows the app's chosen scheme (data-theme on <html>), not only the OS setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/*
- * SportVenue design tokens (v4, "stone and ink"), mirrored from src/theme/tokens.ts.
- * The theme is chosen once at the root (data-theme on <html>); screens never override it.
- */
+/* Tokens mirrored from src/theme/tokens.ts; the theme is set once by data-theme on <html>, never per screen. */
 
 :root,
 :root[data-theme="light"] {
@@ -303,11 +300,6 @@
   text-transform: uppercase;
 }
 
-/*
- * One elevation language for every card-like surface.
- * Light: lifted surface with a hairline edge and a wide, soft shadow.
- * Dark: a surface step plus a hairline edge, no shadow.
- */
 @utility surface-card {
   background-color: var(--surface);
   border-radius: 14px;
@@ -378,7 +370,7 @@
   }
 }
 
-/* Landing product tour: a progress line that fills top to bottom over one slide, and screens that swap upwards like a vertical carousel. */
+/* Landing product tour: a progress line that fills over one slide, and screens that swap upwards like a carousel. */
 @keyframes sv-fill {
   from {
     transform: scale(var(--sv-fill-x, 1), var(--sv-fill-y, 1));

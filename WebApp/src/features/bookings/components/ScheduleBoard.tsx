@@ -42,11 +42,7 @@ function mergeBlocks(slots: AvailabilitySlot[]) {
   return blocks;
 }
 
-/**
- * A day calendar with one column per court on a shared time axis: booked
- * blocks open the booking, free slots start a booking, closed and past slots
- * are greyed out. On narrow screens the columns scroll sideways.
- */
+/** Day calendar with one column per court on a shared time axis; columns scroll sideways on narrow screens. */
 export function ScheduleBoard({ columns, onBook, onOpenBooking }: ScheduleBoardProps) {
   const f = useFormat();
   const all = columns.flatMap((c) => c.slots ?? []);
@@ -133,7 +129,7 @@ export function ScheduleBoard({ columns, onBook, onOpenBooking }: ScheduleBoardP
                               {range}
                             </AppText>
                           )}
-                          {/* The visible text names the button; screen readers also hear the court (and the time when it is too short to show). */}
+                          {/* Screen readers also hear the court, and the time when it is too short to show. */}
                           <span className="sr-only">
                             , booked on {court.name}
                             {h > 36 ? '' : `, ${range}`}

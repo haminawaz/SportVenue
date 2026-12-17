@@ -2,11 +2,7 @@ import { initials } from '@/lib/format';
 
 import { cn } from './cn';
 
-/**
- * Initials monogram. Decorative: always sits next to the full name. The
- * initials are drawn by CSS (::before) rather than as text, so a button or
- * link that contains an avatar is still named by its real label.
- */
+/** Decorative: CSS draws the initials (::before), so a button or link holding it keeps its real label. */
 export function Avatar({ name, size = 44, tone = 'neutral' }: { name: string; size?: number; tone?: 'neutral' | 'accent' }) {
   return (
     <span

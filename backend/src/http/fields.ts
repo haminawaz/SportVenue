@@ -19,10 +19,7 @@ export const line = (message: string, min = 1, max = 100) =>
     .max(max, `Use at most ${max} characters.`)
     .regex(/^\P{Cc}*$/u, message);
 
-/**
- * Text that may be left out. Missing stays undefined, which means "leave it as
- * it is" in an update. Null or blank becomes null, which clears it.
- */
+/** Missing stays undefined ("leave as is" in an update); null or blank becomes null, which clears it. */
 export const optionalText = (max: number) =>
   z
     .string('Enter text.')

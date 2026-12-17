@@ -28,13 +28,13 @@ type Dependencies = { db: Database; limits: RateLimits; background: Background; 
 
 export type AdminAuth = Awaited<ReturnType<typeof createAdminAuth>>;
 
-/** How the Super Admin signs in. The same building blocks as for owners, but another table, another cookie and other sessions. */
+/** Same building blocks as owner sign-in, but its own table, cookie and sessions. */
 export async function createAdminAuth({ db, limits, background, mailer, log, sessionTtlMs }: Dependencies) {
   /** Checked when the email is wrong, so that answer takes as long as a wrong password. */
   const decoyHash = await hashPassword(createToken().token);
   const badCredentials = () => new AppError(401, 'BAD_CREDENTIALS', 'Email or password is incorrect.');
 
-  /** Opens a session, unless the password changed since it was checked. Removes expired ones, and the one this browser had. */
+  /** Refused if the password changed since it was checked; also removes expired sessions and this browser's old one. */
   async function openSession(admin: { id: string; passwordHash: string }, currentToken: string | undefined) {
     const { token, tokenHash } = createToken();
     const opened = await inTransaction(db, async (tx) => {

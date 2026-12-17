@@ -13,10 +13,7 @@ type DayTimelineProps = {
   onOpenBooking?: (bookingId: string) => void;
 };
 
-/**
- * A compact list of one court's slots (court side panel, landing preview).
- * Consecutive slots of the same booking are merged into one item.
- */
+/** One court's slots as a compact list; consecutive slots of the same booking merge into one item. */
 export function DayTimeline({ slots, onBook, onOpenBooking }: DayTimelineProps) {
   const f = useFormat();
 

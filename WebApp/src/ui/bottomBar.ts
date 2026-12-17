@@ -2,11 +2,7 @@
 
 import { useEffect, useSyncExternalStore, type RefObject } from 'react';
 
-/*
- * Bars stuck to the bottom of the screen (a form's save bar) report their
- * height here while they are mounted, so a floating button in a bottom corner
- * (the help assistant) can sit above them instead of covering them.
- */
+/* Bottom bars report their height so a floating corner button (the help assistant) sits above them. */
 const heights = new Map<object, number>();
 const listeners = new Set<() => void>();
 let tallest = 0;

@@ -25,8 +25,7 @@ export const requireSession =
   async (req, _res, next) => {
     const token = cookie.read(req);
     const auth = token ? await resolveSession(token) : null;
-    // A dead cookie is harmless and stays: clearing it here could remove the new
-    // one, if the owner signed in again while this request was on its way.
+    // Don't clear a dead cookie: it could remove a newer one from a sign-in racing this request.
     if (!auth) throw unauthenticated();
     req.auth = auth;
     next();

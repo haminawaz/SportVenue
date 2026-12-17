@@ -25,15 +25,12 @@ const local = (m: NewHelpMessage): HelpMessage => ({ ...m, id: `local-${++seq}`,
 type Options = {
   open: boolean;
   reduced: boolean;
-  /** The log should follow new messages again; with `jump`, its next move is a jump, not a glide (another chat opens). */
+  /** The log should follow new messages again; with `jump` it jumps instead of gliding (another chat opens). */
   follow: (jump: boolean) => void;
   focusPanel: () => void;
 };
 
-/**
- * The help assistant's conversation: the open chat, the saved history and the
- * replies. It saves in order, and a late answer never lands in another chat.
- */
+/** The open chat, saved history and replies; saves run in order and a late answer never lands in another chat. */
 export function useHelpConversation({ open, reduced, follow, focusPanel }: Options) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<'chat' | 'history'>('chat');
@@ -41,7 +38,7 @@ export function useHelpConversation({ open, reduced, follow, focusPanel }: Optio
   const [typing, setTyping] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  /** The owner tried to start an 11th chat: the history says why, and turns into "Start a new chat" once they delete one. */
+  /** The owner tried an 11th chat: the history explains why until they delete one. */
   const [limitHit, setLimitHit] = useState(false);
   /** "Choose a topic" is open on an empty chat and folds once a question is asked, so the answer stays in view. */
   const [pickerOpen, setPickerOpen] = useState(true);
@@ -66,7 +63,7 @@ export function useHelpConversation({ open, reduced, follow, focusPanel }: Optio
     setPickerOpen(true);
     follow(true);
   };
-  /** With HELP_CHAT_LIMIT chats saved, a new one has to wait until the owner deletes one: show why, and the list to delete from. */
+  /** At HELP_CHAT_LIMIT a new chat waits until the owner deletes one: show why and the list to delete from. */
   const blockedByLimit = () => {
     if (savedChats.length < HELP_CHAT_LIMIT) return false;
     setLimitHit(true);

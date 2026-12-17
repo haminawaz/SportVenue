@@ -28,11 +28,7 @@ function useIsClient() {
   );
 }
 
-/**
- * Shared modal behaviour for sheets and dialogs, standing in for React
- * Native's Modal: renders into document.body, closes on Escape, keeps Tab
- * focus inside, locks page scroll, and returns focus to the opener on close.
- */
+/** Renders into body, closes on Escape, keeps Tab inside, locks page scroll and returns focus to the opener. */
 export function useModalBehavior(visible: boolean, panelRef: RefObject<HTMLElement | null>, onClose: () => void) {
   const onCloseRef = useRef(onClose);
   useEffect(() => {

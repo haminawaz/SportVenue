@@ -1,14 +1,4 @@
-/**
- * Regional defaults. SportVenue is built for the United States first and
- * sold internationally; supporting another market means adding a Region here
- * and pointing REGION at it, not editing screens.
- *
- * A facility's own currency and time zone (from the API) always win for its
- * amounts and times. These values are for formatting (locale), for new
- * facilities, for examples in forms, and for what address parts are called.
- *
- * Keep identical in WebApp/src/config/region.ts and MobileApp/src/config/region.ts.
- */
+/** Regional defaults; a facility's own currency and time zone always win. Keep in step with MobileApp's copy. */
 export type Region = {
   /** ISO 3166-1 country code. */
   country: string;

@@ -34,7 +34,7 @@ export function exportRoutes({ db, limits, log }: { db: Database; limits: RateLi
       await writeZip(res, datasets(db, owner));
       res.end();
     } catch (error) {
-      // The answer has begun, so a status can no longer say it failed. Cutting it off does: half a file must not look whole.
+      // Headers are sent, so cut the stream off: half a file must not look whole.
       log.error({ err: error, userId: owner.userId }, 'Export failed');
       res.destroy();
     }

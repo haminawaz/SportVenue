@@ -5,12 +5,7 @@ import { ArrowClockwise } from '@phosphor-icons/react';
 
 import { Button } from './Button';
 
-/**
- * Manual refresh for the current screen (the mobile app's pull-to-refresh).
- * A screen registers what "refresh" means (its refetches); the page header
- * shows a Refresh button that runs it and spins until the data is back. Data
- * also refetches on its own when the browser tab regains focus.
- */
+/** Manual refresh, standing in for the mobile app's pull-to-refresh; screens register their refetches. */
 type Handler = () => Promise<unknown> | void;
 type Registry = { handler: Handler | null; set: (h: Handler | null) => void };
 

@@ -1,11 +1,4 @@
-/**
- * Keeps a half-filled form while the owner steps away to another screen and
- * comes back, for example "Add a new customer" from the booking form.
- *
- * On a native stack the form stays mounted underneath; in the browser the
- * route unmounts, so the form parks its values here and picks them up again
- * when it remounts. One-shot, in memory, never persisted.
- */
+/** Parks a half-filled form while the owner visits another screen (the route unmounts); one-shot, in memory. */
 const drafts = new Map<string, unknown>();
 
 export const formDraft = {

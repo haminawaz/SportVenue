@@ -12,13 +12,7 @@ const FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));
 /** Any fixed number: it makes two deployments that start together take turns. */
 const MIGRATION_LOCK = 7_202_611;
 
-/**
- * Before the first release, nine development migrations were merged into the
- * one initial migration. It carries the time of the last of them, so Drizzle,
- * which compares times, counts a database that had all nine as up to date. One
- * that stopped before the last would get the initial migration on top of its
- * tables and fail halfway: this says why first, and changes nothing.
- */
+/** A database with only some of the nine pre-release migrations would fail halfway; this explains why, read-only. */
 export async function refuseUnfinishedOldHistory(client: pg.Client) {
   // A new database has no table yet, and PostgreSQL resolves a name before any condition around it, so ask first.
   const { rows: tracked } = await client.query<{ yes: boolean }>(`select to_regclass('drizzle.__drizzle_migrations') is not null as yes`);

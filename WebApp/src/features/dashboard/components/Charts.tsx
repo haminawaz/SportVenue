@@ -5,16 +5,9 @@ import { useState } from 'react';
 import { AppText } from '@/ui/AppText';
 import { cn } from '@/ui/cn';
 
-/**
- * Chart primitives. Single-series marks use the accent hue only; magnitude
- * scales are one hue, light to dark. Values are read by hovering or tapping a
- * mark, and every chart exposes a text alternative.
- */
+/** Chart primitives: single-hue marks, values read on hover or tap, and a text alternative for every chart. */
 
-/**
- * `ahead`: revenue already booked for the bar's days still to come, drawn as a
- * striped outline stacked on the solid part (`value`).
- */
+/** `ahead`: revenue already booked for the bar's future days, drawn striped on top of the solid `value`. */
 type ColumnDatum = { key: string; label: string; value: number; valueLabel: string; axisLabel?: string; ahead?: number };
 
 /** Diagonal "/" stripes in the accent hue, for bars that are booked but not yet played. */
@@ -138,10 +131,7 @@ type HeatCell = { row: number; col: number; value: number };
 
 const STEPS = [0.08, 0.22, 0.4, 0.6, 0.8, 1];
 
-/**
- * Weekday x hour heatmap on a single-hue sequential ramp.
- * Hover or tap a cell to read its exact value.
- */
+/** Weekday x hour heatmap on a single-hue ramp; hover or tap a cell for its exact value. */
 export function Heatmap({
   cells,
   rows,

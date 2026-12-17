@@ -207,6 +207,7 @@ Every one of these works on the signed-in owner's own facility. An id that belon
 | `POST /api/courts` | Adds a court | `409` `PLAN_LIMIT` |
 | `GET`, `PATCH`, `DELETE /api/courts/:id` | One court | `409` `HAS_BOOKINGS` on delete |
 | `GET /api/courts/:id/availability?date=` | The day in slots: free, booked, past or closed | |
+| `GET /api/courts/availability?date=` | The same for every court, in the order of the courts list, in one answer | |
 | `GET /api/customers?q=&filter=&sort=` | Customers, in pages | |
 | `POST /api/customers` | Adds a customer, with a first `note` if given | |
 | `GET`, `PATCH`, `DELETE /api/customers/:id` | One customer. `PATCH {"status"}` alone activates or deactivates | `409` `HAS_BOOKINGS` on delete |

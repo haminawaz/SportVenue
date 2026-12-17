@@ -9,11 +9,7 @@ import { RangeCalendar } from '@/ui/RangeCalendar';
 
 import { datePresets, spanLabel, type DayRange } from './helpFunctions';
 
-/**
- * The owner's answer to "Which dates?": quick picks, or two days on a
- * calendar (the first click sets the first day, the second the last; an
- * earlier day starts over), the same way the dashboard's custom range works.
- */
+/** Quick picks or a calendar range, picked the same way as the dashboard's custom range. */
 export function HelpDatePicker({ today, future, onPick }: { today: CalendarDate; future: boolean; onPick: (range: DayRange) => void }) {
   const [calendar, setCalendar] = useState(false);
   const [draft, setDraft] = useState<{ start: CalendarDate | null; end: CalendarDate | null }>({ start: null, end: null });

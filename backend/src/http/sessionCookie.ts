@@ -2,7 +2,7 @@ import type { CookieOptions, Request, Response } from 'express';
 
 export type SessionCookie = ReturnType<typeof createSessionCookie>;
 
-/** A session cookie: how it is named, read, set and cleared. Owners and the Super Admin have their own, with different names. */
+/** Owners and the Super Admin each get their own cookie, with different names. */
 export function createSessionCookie({ name: base, production, sessionTtlMs }: { name: string; production: boolean; sessionTtlMs: number }) {
   // With the __Host- prefix, browsers refuse the cookie unless it is Secure and belongs to this exact host.
   const name = production ? `__Host-${base}` : base;

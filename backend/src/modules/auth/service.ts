@@ -154,11 +154,7 @@ export async function createAuthService({ config, db, mailer, limits, background
 
     signOut: (token: string) => repository.deleteSession(db, hashToken(token)),
 
-    /**
-     * Signs an owner up from the "Get started" form. The account waits for
-     * approval and has no password. Ends the same way whether or not the email
-     * is taken. Only the inbox's owner learns which.
-     */
+    /** Responds the same whether or not the email is taken; only the inbox's owner learns which. */
     async register(input: RegisterInput, ip: string) {
       await limits.consume(LIMITS.registerByIp, ipKey(ip));
       await limitMail(input.email, ip);
@@ -206,7 +202,7 @@ export async function createAuthService({ config, db, mailer, limits, background
       return { status: user.status };
     },
 
-    /** A new email takes over only once the link sent to it is opened, so a typo or a stranger cannot lock the owner out. */
+    /** The new email applies only once its link is opened, so a typo cannot lock the owner out. */
     async updateProfile({ userId }: Owner, currentEmail: string, { email, ...names }: ProfileInput, ip: string) {
       const changesEmail = email !== currentEmail;
       if (changesEmail) {

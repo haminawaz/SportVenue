@@ -1,10 +1,4 @@
-/**
- * Who runs SportVenue, for the Privacy Policy, Terms and Cookie Policy.
- *
- * Fill these in before launch. Until then the legal pages show each missing
- * detail as "pending" instead of a made-up value. Keep this file identical to
- * MobileApp/src/config/legal.ts.
- */
+/** Operator details for the legal pages: fill in before launch (missing ones show "pending"). Keep in step with MobileApp's copy. */
 export const LEGAL = {
   /** Registered legal name of the business that operates SportVenue. */
   operatorName: '',

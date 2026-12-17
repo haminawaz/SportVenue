@@ -12,12 +12,7 @@ import { COURT_PALETTES, drawCourtSketch } from './courtDrawing';
 const DRAW_MS = 3200;
 const DELAY_MS = 350;
 
-/**
- * The landing hero's padel court, drawing itself once when it first comes into
- * view (about 3 seconds), then resting as a finished picture. Under reduced
- * motion it shows the finished picture at once. Decorative: hidden from
- * assistive tech. Without canvas support it stays empty.
- */
+/** Decorative hero court that draws itself once on first view; finished at once under reduced motion. */
 export function CourtSketch({ className }: { className?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

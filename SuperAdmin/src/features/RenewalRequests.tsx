@@ -13,7 +13,7 @@ import { ownerName, pageOf } from './Owners';
 
 const SIZE = 25;
 
-/** What owners asked for in their app. The answer is given where the terms are: on the page of the subscription. */
+/** What owners asked for; it is answered on the subscription's page, where the terms are. */
 export function RenewalRequests() {
   const filters = useFilters();
   const answered = filters.get('status') === 'ANSWERED';

@@ -1,11 +1,4 @@
-/**
- * SportVenue's mascot: a padel/tennis ball in a brand-green headband, wristbands
- * and sneakers, drawn flat (brand fills, one shade crescent, no outline).
- *
- * Pure drawing: the same pose and palette always paint the same pixels. Units
- * are "mascot units" with the feet at (0, 0) and the ball (radius 100) centred
- * at (0, -190) at rest; the caller sets the canvas transform.
- */
+/** Pure drawing in mascot units: feet at (0, 0), ball (r 100) at (0, -190); the caller sets the transform. */
 
 export type P = [number, number];
 export type Eyes = 'open' | 'shut' | 'happy';

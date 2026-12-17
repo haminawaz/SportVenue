@@ -9,12 +9,7 @@ import { adminPasswordProblem } from './password.ts';
 
 type Input = { url: string; ssl: boolean; email: string; password: string; resetPassword?: boolean };
 
-/**
- * Creates the one Super Admin. Run again, it changes nothing: the password may
- * have been changed since. Only with `resetPassword`, for when the password is
- * lost, does it replace the email and password of the account there is, and
- * sign it out everywhere.
- */
+/** Rerunning changes nothing; only `resetPassword` replaces the email and password and ends every session. */
 export async function seedSuperAdmin({ url, ssl, email, password, resetPassword = false }: Input): Promise<'created' | 'exists' | 'reset'> {
   const problem = adminPasswordProblem(password, email);
   if (problem) throw new Error(`SUPER_ADMIN_PASSWORD is not strong enough. ${problem}`);

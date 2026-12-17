@@ -19,7 +19,7 @@ export const helpChats = pgTable(
 
 export const helpMessageKind = pgEnum('help_message_kind', ['question', 'dates', 'ask-dates', 'answer']);
 
-/** Only which question and which dates. Answers are worked out again each time, so no customer names or amounts are kept here. */
+/** Only the question and dates; answers are recomputed, so no customer names or amounts are kept. */
 export const helpMessages = pgTable(
   'help_messages',
   {

@@ -1,8 +1,4 @@
-/**
- * Dates and times on a facility's own clock, as plain text: "2026-09-29" for a
- * day and "2026-09-29T20:00:00" for a time. Arithmetic runs in UTC, so daylight
- * saving can never shift a day. The same rules as WebApp/src/lib/datetime.ts.
- */
+// Facility wall-clock text; arithmetic runs in UTC so DST never shifts a day. Mirrors WebApp/src/lib/datetime.ts.
 
 const MINUTE = 60_000;
 

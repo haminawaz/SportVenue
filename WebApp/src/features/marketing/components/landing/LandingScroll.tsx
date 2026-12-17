@@ -45,11 +45,7 @@ type SectionProps = {
   bandClassName?: string;
 };
 
-/**
- * One landing-page section: a band with the shared column inside, which fades
- * up once the first time it scrolls into view. Static under reduced motion.
- * `scroll-mt-16` keeps anchored sections clear of the sticky header.
- */
+/** Section that fades up on first view (static under reduced motion); `scroll-mt-16` clears the sticky header. */
 export function Section({ id, children, className, bandClassName }: SectionProps) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLElement>(null);
@@ -89,12 +85,7 @@ export function Section({ id, children, className, bandClassName }: SectionProps
   );
 }
 
-/**
- * Section headline on the marketing scale. Its words come into focus one after
- * another the first time it scrolls into view (React Bits BlurText). The words
- * are the real text, so it reads and wraps as a sentence; reduced motion shows
- * it at once.
- */
+/** Headline whose real words blur into focus on first view (React Bits BlurText); instant under reduced motion. */
 export function SectionTitle({ children, className, id }: { children: string; className?: string; id?: string }) {
   return (
     <h2 id={id} className={cn('max-w-[22ch] font-display text-[32px] leading-[1.08] font-normal tracking-[-0.02em] text-balance text-text sm:text-[40px] lg:text-[46px]', className)}>
@@ -106,10 +97,7 @@ export function SectionTitle({ children, className, id }: { children: string; cl
 /** Text and shine colours per scheme: ShinyText mixes real colours, so these mirror --text-muted and --accent. */
 const EYEBROW = { light: { color: '#45433f', shine: '#0b7a4b' }, dark: { color: '#cfcac3', shine: '#3dd68c' } };
 
-/**
- * Small label over a section headline (the same words as the nav link), with
- * one slow shine the first time it comes into view (React Bits ShinyText).
- */
+/** Section eyebrow (same words as the nav link) with one shine on first view (React Bits ShinyText). */
 export function Eyebrow({ children }: { children: string }) {
   const { scheme } = useTheme();
   const c = EYEBROW[scheme === 'dark' ? 'dark' : 'light'];

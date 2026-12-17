@@ -1,8 +1,4 @@
-/**
- * Query key roots. Mutations invalidate by root so every screen showing
- * that data refreshes; server-computed totals (dashboard, balances,
- * analytics) are always refetched rather than patched on the client.
- */
+/** Mutations invalidate by root; server-computed totals are always refetched, never patched on the client. */
 export const qk = {
   me: ['me'] as const,
   dashboard: ['facility-dashboard'] as const,

@@ -5,11 +5,7 @@ import { HELP_TOPICS } from '../helpTopics';
 
 const src = (path: string) => readFileSync(join(process.cwd(), 'src', path), 'utf8');
 
-/**
- * Every button, tab and option an answer names, and the file that shows it.
- * When a label changes in the app this fails, so the help never sends an owner
- * looking for a button that is no longer there.
- */
+/** Every label an answer names and the file that shows it, so the help never points to a button that is gone. */
 const NAMED: [string, string][] = [
   ['New booking', 'app-shell/AppShell.tsx'],
   ['New booking', 'features/bookings/screens/BookingsScreen.tsx'],

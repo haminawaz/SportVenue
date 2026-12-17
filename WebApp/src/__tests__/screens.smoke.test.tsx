@@ -1,7 +1,4 @@
-/**
- * Renders every screen against the development mock server, signed in as the
- * seeded owner, to prove each one loads its data and reaches a ready state.
- */
+/** Renders every screen against the mock server as the seeded owner, until each reaches a ready state. */
 import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';

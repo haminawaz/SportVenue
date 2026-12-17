@@ -30,6 +30,15 @@ describe('mock server', () => {
     await expectStatus(handleMockRequest({ method: 'GET', path: '/api/courts', query: {}, body: undefined, token: 'stale' }), 401);
   });
 
+  test('gives every court’s day in one answer, the same as each court’s own', async () => {
+    const api = await signIn('john@baselinepadel.example');
+    const date = tomorrow();
+    const courts = await api<CourtSummary[]>('GET', '/api/courts');
+    const each = await Promise.all(courts.map((c) => api<CourtAvailability>('GET', `/api/courts/${c.id}/availability`, undefined, { date })));
+    expect(await api<CourtAvailability[]>('GET', '/api/courts/availability', undefined, { date })).toEqual(each);
+    await expectStatus(api('GET', '/api/courts/availability', undefined, { date: 'tomorrow' }), 422);
+  });
+
   test('books a free slot, prices it server-side, and refuses a double booking', async () => {
     const api = await signIn('john@baselinepadel.example');
     const date = tomorrow();

@@ -1,11 +1,6 @@
 import { API_BASE_URL, USE_MOCKS } from '@/config/env';
 
-/**
- * Shared API client. Screens and hooks never call fetch() directly;
- * feature services call apiRequest().
- *
- * Never logs requests, headers, tokens or response bodies.
- */
+/** Feature services call apiRequest(), never fetch(); never log requests, headers, tokens or bodies. */
 
 export class ApiError extends Error {
   constructor(
@@ -53,10 +48,7 @@ export type RequestOptions = {
   signal?: AbortSignal;
 };
 
-/**
- * In an update, a field set to undefined means "clear it", but JSON leaves such
- * fields out and the server would keep the old value. Null says it out loud.
- */
+/** Undefined means "clear it" in an update, but JSON drops it and the server would keep the old value. */
 const clearedAsNull = (_key: string, value: unknown) => (value === undefined ? null : value);
 
 function buildQueryString(query?: Query) {
@@ -111,7 +103,7 @@ async function send<T>(path: string, { method = 'GET', query, body, signal }: Re
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body, method === 'PATCH' ? clearedAsNull : undefined),
-      // The session is an HttpOnly cookie on the API's host; browsers leave it out of cross-origin requests without this.
+      // The session is an HttpOnly cookie on the API's host; cross-origin requests leave it out without this.
       credentials: 'include',
       signal,
     });

@@ -2,11 +2,7 @@ import type { MetadataRoute } from 'next';
 
 import { PUBLIC_PATHS, SITE_URL } from '@/config/site';
 
-/**
- * Crawlers may read the public pages (landing, get started, log in, legal). The
- * signed-in app is private and also marked noindex page by page; listing its
- * areas here keeps crawlers from spending time on screens that need a session.
- */
+/** The signed-in app is also noindex per page; listing it here saves crawlers time on screens needing a session. */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {

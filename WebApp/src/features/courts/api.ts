@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiRequest } from '@/api/client';
 import { qk } from '@/api/queryKeys';
@@ -16,6 +16,7 @@ export const courtsService = {
   update: (id: string, input: Partial<CourtInput>) => apiRequest<CourtSummary>(`/api/courts/${enc(id)}`, { method: 'PATCH', body: input }),
   remove: (id: string) => apiRequest<void>(`/api/courts/${enc(id)}`, { method: 'DELETE' }),
   availability: (id: string, date: string) => apiRequest<CourtAvailability>(`/api/courts/${enc(id)}/availability`, { query: { date } }),
+  availabilityOfAll: (date: string) => apiRequest<CourtAvailability[]>('/api/courts/availability', { query: { date } }),
 };
 
 const courtEffects = [qk.courts, qk.availability, qk.dashboard, qk.analytics, qk.pricing, qk.notifications];
@@ -37,14 +38,17 @@ export function useAvailability(courtId: string | undefined, date: string | unde
   });
 }
 
-/** Availability for several courts on one day (the multi-court schedule). Same cache entries as useAvailability. */
-export function useAvailabilities(courtIds: string[], date: string) {
-  return useQueries({
-    queries: courtIds.map((courtId) => ({
-      queryKey: [...qk.availability, courtId, date],
-      queryFn: () => courtsService.availability(courtId, date),
-      staleTime: 20_000,
-    })),
+/** Every court's day in one request (the multi-court schedule); it also fills useAvailability's entries, so a picked slot opens without a refetch. */
+export function useDayAvailability(date: string) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: [...qk.availability, 'all', date],
+    queryFn: async () => {
+      const days = await courtsService.availabilityOfAll(date);
+      for (const day of days) queryClient.setQueryData([...qk.availability, day.courtId, date], day);
+      return new Map(days.map((day) => [day.courtId, day]));
+    },
+    staleTime: 20_000,
   });
 }
 

@@ -23,13 +23,7 @@ function waveHand(u: number): P {
   return [rest[0] + (up[0] - rest[0]) * w, rest[1] + (up[1] - rest[1]) * w];
 }
 
-/**
- * The help assistant's face: the login screen's ball mascot, drawn on its
- * circle (`tone` is what it sits on: ink, or a light background). It holds
- * still apart from a blink every few seconds and a wave when it first appears
- * and each time `waveKey` changes, so it draws only during those moments.
- * Under reduced motion it never moves. Decorative.
- */
+/** Decorative; draws only to blink or wave (on mount and when `waveKey` changes), never under reduced motion. */
 export function HelpMascot({
   size,
   waveKey = 0,

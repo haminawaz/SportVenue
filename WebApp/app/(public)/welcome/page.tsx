@@ -13,11 +13,7 @@ export const metadata: Metadata = {
   twitter: { ...TWITTER_BASE, title: TITLE, description: SITE_DESCRIPTION },
 };
 
-/**
- * Organization and WebSite structured data. Only facts the site already
- * states (name, address, logo, description); it needs absolute URLs, so it is
- * left out until the site's address is known (see config/site.ts).
- */
+/** Only facts the site already states; left out until the site's address is known, as it needs absolute URLs. */
 function structuredData() {
   if (!SITE_URL) return null;
   const home = new URL('/welcome', SITE_URL).toString();

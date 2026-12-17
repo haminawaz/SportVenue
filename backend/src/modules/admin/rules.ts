@@ -30,7 +30,7 @@ export async function listRules(db: Database) {
 type Row = typeof opportunityRules.$inferSelect;
 const described = ({ enabled, approved, mostAtOnce, raiseAgainAfterDays, settings }: Row) => ({ enabled, approved, mostAtOnce, raiseAgainAfterDays, settings });
 
-/** Saves a rule. That also approves it: these are then values of whoever runs SportVenue. The next daily check uses them. */
+/** Saving also approves the rule; the next daily check uses it. */
 export async function saveRule(db: Database, admin: Admin, kind: string, { settings, ...input }: z.output<typeof ruleBody>) {
   if (!isRuleKind(kind)) throw notFound('Rule');
   const checked = checkSettings(kind, settings);

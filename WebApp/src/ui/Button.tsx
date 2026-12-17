@@ -5,15 +5,7 @@ import { cn } from './cn';
 import type { IconType } from './icon';
 import { Spinner } from './Spinner';
 
-/**
- * primary    ink (cream in dark mode): the one main action in a view
- * secondary  bordered neutral: supporting actions
- * ghost      no chrome until hover: toolbar and row actions
- * tertiary   accent text link that still behaves like a button
- * danger     destructive confirmation
- * inverse    cream-on-ink, for use on the ink surface
- * accent     court green, reserved for marketing sign-up actions
- */
+/** `primary` is the one main action in a view; `accent` is reserved for marketing sign-up actions. */
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'tertiary' | 'danger' | 'inverse' | 'accent';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 

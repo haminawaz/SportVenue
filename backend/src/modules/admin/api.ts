@@ -30,11 +30,7 @@ type Dependencies = {
   log: Logger;
 };
 
-/**
- * The Super Admin's part of the API, to be mounted at /api/admin. Closed in
- * itself: it has its own allowed site, cookie and guard, and no request that
- * comes in here goes on to the routes for owners.
- */
+/** Mounted at /api/admin with its own origin, cookie and guard; no request here reaches the owner routes. */
 export async function createAdminApi({ admin, production, db, mailer, auth, billing, limits, limiter, background, log }: Dependencies) {
   const cookie = createSessionCookie({ name: 'sportvenue_admin_session', production, sessionTtlMs: admin.sessionTtlMs });
   const router = Router();

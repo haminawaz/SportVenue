@@ -18,7 +18,7 @@ export async function findBalance(db: Db, owner: Owner, customerId: string) {
   return row!.balance;
 }
 
-/** Credit that is not used up, the oldest first. Held until the transaction ends, so the same credit is never spent twice. */
+/** Oldest first, locked until the transaction ends so the same credit is never spent twice. */
 export async function lockOpenCredits(tx: Transaction, owner: Owner, customerId: string) {
   return tx
     .select({ id: customerCredits.id, remaining: customerCredits.remaining })

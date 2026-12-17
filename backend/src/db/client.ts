@@ -19,19 +19,14 @@ export function createDatabase({ url, ssl, poolMax }: Config['database']): Datab
     idleTimeoutMillis: 30_000,
     application_name: 'sportvenue-backend',
   });
-  // The pool listens for errors only while a connection is idle. Losing one in
-  // use would otherwise end the process; the query that was running reports it.
+  // A lost connection in use would otherwise crash the process; its query reports the error.
   pool.on('connect', (client) => client.on('error', () => {}));
   return drizzle(pool, { schema });
 }
 
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
-/**
- * Runs queries together: all of them apply, or none. Use this instead of
- * db.transaction(), which never returns the connection to the pool when it is
- * lost as the transaction begins.
- */
+/** Use instead of db.transaction(), which leaks the connection if it is lost as the transaction begins. */
 export async function inTransaction<T>(db: Database, run: (tx: Transaction) => Promise<T>): Promise<T> {
   const client = await db.$client.connect();
   try {

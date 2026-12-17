@@ -5,7 +5,7 @@ import { CalendarBlank, CalendarPlus, CourtBasketball, MagnifyingGlass, Plus, X 
 
 import { BOOKING_STATUS } from '@/domain/labels';
 import type { BookingStatus } from '@/domain/types';
-import { useAvailabilities, useCourts } from '@/features/courts/api';
+import { useCourts, useDayAvailability } from '@/features/courts/api';
 import { addDays, type CalendarDate } from '@/lib/datetime';
 import { useFormat } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
@@ -182,11 +182,8 @@ function BookingSchedule({ today }: { today: CalendarDate }) {
   const courts = useCourts();
   const [date, setDate] = useState<CalendarDate>(today);
   const list = courts.data ?? [];
-  const availability = useAvailabilities(
-    list.map((c) => c.id),
-    date,
-  );
-  useRegisterRefresh(() => Promise.all([courts.refetch(), ...availability.map((a) => a.refetch())]));
+  const availability = useDayAvailability(date);
+  useRegisterRefresh(() => Promise.all([courts.refetch(), availability.refetch()]));
 
   return (
     <Card padded={false}>
@@ -205,7 +202,7 @@ function BookingSchedule({ today }: { today: CalendarDate }) {
         />
       ) : (
         <ScheduleBoard
-          columns={list.map((court, i) => ({ court, slots: availability[i]?.data?.slots, loading: availability[i]?.isPending, error: availability[i]?.isError }))}
+          columns={list.map((court) => ({ court, slots: availability.data?.get(court.id)?.slots, loading: availability.isPending, error: availability.isError }))}
           onOpenBooking={(id) => router.push(routes.booking(id))}
           onBook={(courtId, s) => router.push(routes.bookingNew({ courtId, date, startAt: s.startAt }))}
         />

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** Opened from the emailed link, signed in or not, so it lives outside the signed-out group like the password reset. */
+/** Outside the signed-out group, like the password reset, so it works signed in or not. */
 export default function Page() {
   return (
     <Suspense fallback={null}>

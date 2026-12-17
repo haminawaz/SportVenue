@@ -1,14 +1,6 @@
 import { REGION } from '@/config/region';
 
-/**
- * Money formatting. Amounts arrive from the backend in major units
- * (24500 = $24,500) in the facility's currency. This module only
- * formats; it never converts or calculates.
- *
- * Whole amounts print without decimals ("$1,250"); anything with cents prints
- * the currency's usual digits ("$38.50", never "$38.5"). The locale is the
- * region's (en-US), so every visitor sees amounts the same way.
- */
+/** Formats major-unit amounts only, never converts; whole amounts print without decimals ("$1,250"). */
 
 const cache = new Map<string, Intl.NumberFormat>();
 

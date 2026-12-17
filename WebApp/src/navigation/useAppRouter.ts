@@ -5,13 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { routes, type Href } from './routes';
 
-/**
- * In-app history depth. A native stack always knows whether there is a screen
- * to go back to; a browser tab may have been opened straight on a deep link.
- * Pushes increase the depth, back (in-app or the browser button) lowers it, and
- * "back" with nothing in-app to return to goes to a sensible parent instead of
- * leaving the app. Kept in sessionStorage so a reload keeps the stack.
- */
+/** In-app history depth in sessionStorage, so "back" from a deep link goes to a parent instead of leaving the app. */
 const KEY = 'sportvenue.navDepth';
 let depth: number | null = null;
 

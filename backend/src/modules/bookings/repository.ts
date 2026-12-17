@@ -163,7 +163,7 @@ function referencePrefix(facilityName: string) {
   return initials?.slice(0, 3).join('') ?? 'BK';
 }
 
-/** Takes the facility's next booking number. The row stays locked until the booking is saved, so no number is used twice. */
+/** The row stays locked until the booking is saved, so no number is used twice. */
 export async function takeReference(tx: Transaction, owner: Owner) {
   const [row] = await tx
     .update(facilities)

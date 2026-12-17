@@ -1,11 +1,7 @@
 import { addDays, todayIn } from '../src/lib/localTime.ts';
 import { asOwner, COURT, CUSTOMER, startApp, type Harness, type OwnerApi } from './support/harness.ts';
 
-/**
- * Two owners, and everything the second one could try with the first one's ids.
- * The list of attempts is checked against the routes the app really has, so a
- * new route with an id fails here until it is covered.
- */
+// Checked against the app's real routes, so a new route with an id fails here until it is covered.
 
 const today = todayIn('America/Chicago');
 const tomorrow = addDays(today, 1);

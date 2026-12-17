@@ -28,7 +28,7 @@ export async function replaceHours(tx: Transaction, facilityId: string, hours: H
   await tx.insert(facilityHours).values(hours.map((h) => ({ facilityId, weekday: h.weekday, closed: h.closed, opens: h.open, closes: h.close })));
 }
 
-/** Makes changes to one facility take turns, where a rule looks at more than one row (a plan's court limit, overlapping rates). */
+/** Serializes changes to one facility where a rule spans rows (court limit, overlapping rates). */
 export async function lockFacility(tx: Transaction, facilityId: string) {
   await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId)).for('update');
 }

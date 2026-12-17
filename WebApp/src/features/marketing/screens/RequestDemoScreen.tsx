@@ -56,17 +56,13 @@ const COURTS = ['1-2', '3-5', '6-10', '11+'];
 const DEMO_NOTICE = 'This form is not connected to SportVenue yet, so nothing you enter here is sent to anyone.';
 const DEMO_DONE = 'This is a demo, so your details were not sent and nobody will contact you.';
 
-/** The owner tells us about the facility, to sign up, see a demo or get a quote (?intent=demo|quote). Signing up creates an account that waits for approval. */
+/** Facility intake to sign up, book a demo or get a quote (?intent=demo|quote); sign-ups wait for approval. */
 export function RequestDemoScreen() {
   const raw = useSearchParams().get('intent');
   return <RequestDemoForm intent={raw === 'demo' || raw === 'quote' ? raw : 'start'} />;
 }
 
-/**
- * The intake form for one intent. Search params are only known in the
- * browser, so the page also prerenders this with "start" as the Suspense
- * fallback: the static HTML then carries the real form instead of nothing.
- */
+/** Search params are browser-only, so the page prerenders the "start" form as the Suspense fallback. */
 export function RequestDemoForm({ intent }: { intent: LeadIntent }) {
   const router = useAppRouter();
   const copy = COPY[intent];

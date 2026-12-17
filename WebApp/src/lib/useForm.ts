@@ -7,20 +7,11 @@ import { useToast } from '@/ui/Toast';
 export type Errors = Record<string, string | undefined>;
 
 type FormOptions = {
-  /**
-   * Show failures that are not about one field (offline, a slot taken
-   * meanwhile, a server error) as an error toast. On by default; screens that
-   * print their own inline error turn it off.
-   */
+  /** Report non-field failures as an error toast (default on); screens with their own inline error turn it off. */
   reportErrors?: boolean;
 };
 
-/**
- * Small form state helper.
- * - Client validation runs on submit, then live on every change after that.
- * - 422 field errors from the server are merged in under matching field names.
- * - Any other failure is reported (see FormOptions), so a save never fails silently.
- */
+/** Validates on submit, then live; merges 422 field errors and reports other failures, so saves never fail silently. */
 export function useForm<T extends Record<string, unknown>>(initial: T, validate: (values: T) => Errors, { reportErrors = true }: FormOptions = {}) {
   const toast = useToast();
   const [values, setValues] = useState<T>(initial);

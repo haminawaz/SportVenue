@@ -14,12 +14,7 @@ import { LandingScrollProvider, type LandingLinks, type SectionId } from '../com
 import { Nav } from '../components/landing/Nav';
 import { Pricing } from '../components/landing/Pricing';
 
-/**
- * Marketing page for signed-out visitors: sticky nav, hero with the real
- * dashboard, a product tour of real screens, how it works, the owner section,
- * pricing (quote or demo) and the footer. Stats and testimonials are left out
- * until there are real numbers and real quotes to show.
- */
+/** Stats and testimonials stay out until there are real numbers and real quotes. */
 /** Real links (not router pushes), so they open in a new tab and crawlers can follow them. */
 const LINKS: LandingLinks = {
   getStarted: routes.requestDemo(),

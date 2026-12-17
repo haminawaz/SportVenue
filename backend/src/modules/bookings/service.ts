@@ -98,10 +98,7 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
 
     get: (owner: Owner, id: string) => detail(db, owner, id),
 
-    /**
-     * The price of a slot, without checking that it is free. For a booking that
-     * would move there, also what the customer would then owe or be owed.
-     */
+    /** Prices a slot without checking it is free; with `bookingId`, also the balance after the move. */
     async quote(owner: Owner, { courtId, startAt, endAt, discountId, bookingId }: z.output<typeof quoteInput>) {
       const court = await findCourt(db, owner, courtId);
       if (!court) throw notFound('Court');
@@ -178,11 +175,7 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
         return detail(tx, owner, id);
       }),
 
-    /**
-     * Moves it and prices it again, with its own discount if that still applies.
-     * Payments stay as they are. If they are now more than the price, the rest
-     * is written down as due to the customer.
-     */
+    /** Reprices the move; payments never change, and any overpayment is recorded as due to the customer. */
     reschedule: (owner: Owner, id: string, slot: SlotInput) =>
       inTransaction(db, async (tx) => {
         const before = await lockOr404(tx, owner, id);
@@ -206,11 +199,7 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
         throw slotTaken(error);
       }),
 
-    /**
-     * Frees the slot. What happens to the money: KEEP it (what was already due
-     * back stays due), it was all REFUNDED, or all of it is DUE, to be given
-     * back or turned into credit later.
-     */
+    /** `payment`: KEEP (existing refund stays due), all REFUNDED, or all DUE for a later refund or credit. */
     async cancel(owner: Owner, id: string, { reason, payment }: z.output<typeof cancelInput>) {
       const { booking, news } = await inTransaction(db, async (tx) => {
         const before = await lockOr404(tx, owner, id);
@@ -264,7 +253,7 @@ export function createBookingService({ db, mailer, limits, notifications }: Depe
         return detail(tx, owner, id);
       }),
 
-    /** Emails the customer. Answers only once the mail server has taken the message, because the app then says "Reminder sent". */
+    /** Waits for the mail server to accept it, because the app then says "Reminder sent". */
     async remind(owner: Owner, id: string) {
       const booking = await repository.findBooking(db, owner, id);
       if (!booking) throw notFound('Booking');

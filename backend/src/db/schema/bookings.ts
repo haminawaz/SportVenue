@@ -9,11 +9,7 @@ import { discounts } from './pricing.ts';
 
 export const bookingStatus = pgEnum('booking_status', ['CONFIRMED', 'PENDING', 'COMPLETED', 'CANCELLED', 'NO_SHOW']);
 
-/**
- * A court at a time for a customer. A migration adds one rule Drizzle cannot
- * express: bookings_no_overlap, which stops two bookings that are not
- * cancelled from sharing a court at the same time, even when they arrive at once.
- */
+/** A migration adds bookings_no_overlap, which blocks concurrent overlapping bookings Drizzle cannot express. */
 export const bookings = pgTable(
   'bookings',
   {
@@ -44,7 +40,7 @@ export const bookings = pgTable(
     amountCredited: money('amount_credited').notNull().default(0),
     /** What the facility keeps of a cancelled booking. Null to keep the whole price, as far as it was paid. */
     cancelCharge: money('cancel_charge'),
-    /** What the customer paid above the price and has neither back nor as credit, for example after a move to a cheaper slot. The database works it out, so it cannot disagree with the rest. */
+    /** Overpayment not yet refunded or credited; computed by the database so it cannot disagree with the rest. */
     refundDue: money('refund_due')
       .notNull()
       .generatedAlwaysAs(sql`greatest(0, amount_paid - amount_refunded - amount_credited - coalesce(cancel_charge, price - discount_amount))`),
@@ -108,7 +104,7 @@ export const paymentMethod = pgEnum('payment_method', ['CASH', 'CARD', 'BANK_TRA
 /** How money changes hands between a customer and the facility. */
 export const HANDED_OVER = ['CASH', 'CARD', 'BANK_TRANSFER', 'WALLET'] as const;
 
-/** Money the facility received. Recorded by the owner, never changed or deleted. SportVenue does not move money itself. */
+/** Recorded by the owner, never changed or deleted; SportVenue does not move money itself. */
 export const payments = pgTable(
   'payments',
   {
@@ -135,19 +131,10 @@ export const payments = pgTable(
   ],
 );
 
-/**
- * REFUND_DUE: the customer has paid this much more than the booking now costs.
- * USED: a later move to a dearer slot took this much of what was due.
- * REFUNDED: the owner gave this much back, outside SportVenue.
- * CREDITED: the customer agreed to keep this much as credit instead.
- */
+/** Overpaid (REFUND_DUE), absorbed by a dearer move (USED), repaid outside the app, or kept as credit. */
 export const adjustmentKind = pgEnum('adjustment_kind', ['REFUND_DUE', 'USED', 'REFUNDED', 'CREDITED']);
 
-/**
- * Why a booking's money is not simply "paid". Payments are never changed, so
- * what happens to them afterwards is written here. Rows are only ever added:
- * REFUND_DUE minus USED, REFUNDED and CREDITED is always the booking's `refund_due`.
- */
+/** Append-only; REFUND_DUE minus USED, REFUNDED and CREDITED always equals the booking's `refund_due`. */
 export const bookingAdjustments = pgTable(
   'booking_adjustments',
   {

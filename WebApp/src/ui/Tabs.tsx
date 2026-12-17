@@ -6,10 +6,7 @@ import { cn } from './cn';
 
 export type TabItem<V extends string> = { value: V; label: string; count?: number };
 
-/**
- * Underline tabs for switching views within a page (List / Schedule,
- * Outstanding / Received, opportunity statuses). Arrow keys move between tabs.
- */
+/** Arrow keys move between tabs. */
 export function Tabs<V extends string>({ value, items, onChange, label, className }: { value: V; items: TabItem<V>[]; onChange: (v: V) => void; label: string; className?: string }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (e: KeyboardEvent, i: number) => {

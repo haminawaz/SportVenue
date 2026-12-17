@@ -59,8 +59,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
 
 const FOOTER_NAV: NavItem[] = [
   { href: routes.opportunities, label: 'Opportunities', icon: Lightbulb, match: ['/opportunities'], badge: 'opportunities' },
-  // Notifications are not listed here: the bell is always in the top bar.
-  // The facility pages sit under Settings (its Facility section).
+  // Notifications are not listed: the bell is always in the top bar.
   { href: routes.settings, label: 'Settings', icon: Gear, match: ['/settings', '/more', '/facility'] },
 ];
 
@@ -68,11 +67,7 @@ function isActive(pathname: string, item: NavItem) {
   return item.match.some((m) => (m === '/' ? pathname === '/' : pathname === m || pathname.startsWith(`${m}/`)));
 }
 
-/**
- * Signed-in frame: a persistent sidebar with every area of the app on
- * desktop, a slim top bar with the most common actions, and the same
- * navigation in a slide-in drawer on tablets and phones.
- */
+/** Sidebar on desktop, a slim top bar, and the same navigation in a drawer on tablets and phones. */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
@@ -199,11 +194,7 @@ function SidebarContent({ pathname, onLogout, onMoveToTop }: { pathname: string;
   );
 }
 
-/**
- * The main links across the top bar (desktop, top layout). Labels show from
- * 1280px; between 1024 and 1279 the links are icons, named for screen readers
- * and with a tooltip. If the row is still too narrow it scrolls, never wraps.
- */
+/** Labels show from 1280px, named icons with tooltips from 1024px; a narrow row scrolls, never wraps. */
 function TopNav({ pathname }: { pathname: string }) {
   const counts = useNavCounts();
   return (

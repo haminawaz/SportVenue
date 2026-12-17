@@ -105,7 +105,7 @@ export function LoadError({ error, onRetry, busy }: { error: unknown; onRetry: (
 
 type Read<T> = { data: T | undefined; error: unknown; isFetching: boolean; isPlaceholderData: boolean; refetch: () => unknown };
 
-/** Loading, an error with a way to try again, or the content. Older data stays visible when refreshing it fails. */
+/** Loading, an error with a retry, or the content; older data stays visible when a refresh fails. */
 export function Loaded<T>({ read, rows, children }: { read: Read<T>; rows?: number; children: (data: T) => ReactNode }) {
   if (read.data !== undefined) {
     // While another page or filter is loading, what is there belongs to the last one.

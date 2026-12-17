@@ -16,11 +16,7 @@ import { detect } from '../modules/opportunities/detect.ts';
 import { dropPastRisks, raise } from '../modules/opportunities/repository.ts';
 import { readRules } from '../modules/opportunities/rules.ts';
 
-/**
- * What happens without anybody asking: booking reminders every minute, and once
- * a morning notices about the trial or the renewal, opportunities, unpaid balances and the daily summary. Several
- * servers may run these at once. The database makes sure each thing happens once.
- */
+// Several servers may run these jobs at once; the database makes sure each thing happens once.
 
 /** The morning run starts at this hour on the facility's clock. */
 const MORNING = 6;

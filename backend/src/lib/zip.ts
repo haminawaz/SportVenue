@@ -16,10 +16,7 @@ const numbers = (...fields: [value: number, bytes: 2 | 4][]) => {
   return buffer;
 };
 
-/**
- * Writes a ZIP archive to a stream while its files are still being made, so an
- * archive of any size needs little memory. Up to 4 GB: no ZIP64.
- */
+/** Streams a ZIP while its files are produced, in little memory. Up to 4 GB: no ZIP64. */
 export async function writeZip(out: Writable, files: Iterable<{ name: string; content: AsyncIterable<string> }>, at = new Date()) {
   let offset = 0;
   const write = async (chunk: Buffer) => {

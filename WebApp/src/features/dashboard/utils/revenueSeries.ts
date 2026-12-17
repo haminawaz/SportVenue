@@ -12,18 +12,11 @@ export type RevenuePoint = {
   axisLabel: string;
   /** Revenue on the bar's days inside the period. */
   amount: number;
-  /**
-   * Revenue already booked for the bar's days that are still to come (after
-   * the period). Absent when the bar has no such days.
-   */
+  /** Revenue already booked for the bar's days after the period; absent when there are none. */
   ahead?: number;
 };
 
-/**
- * Days after the period that the chart still shows, up to `until` (the end of
- * this week, month or quarter), with the revenue already booked for each.
- * Without `byDay` (a backend that doesn't report it) those days count as zero.
- */
+/** Days after the period up to `until` with their booked revenue; zero when the backend omits `byDay`. */
 export type RevenueAhead = { until: CalendarDate; byDay?: { date: CalendarDate; amount: number }[] };
 
 const monthLong = new Intl.DateTimeFormat(REGION.locale, { timeZone: 'UTC', month: 'long', year: 'numeric' });
@@ -38,12 +31,7 @@ export function revenueBucketFor(start: CalendarDate, end: CalendarDate): Revenu
   return 'month';
 }
 
-/**
- * Groups daily revenue into the bars the chart shows for the period. Days keep
- * their order; groups are summed. Days still to come (see RevenueAhead) follow
- * the period: as their own bars when bars are daily, otherwise added to the
- * week or month they fall in.
- */
+/** Groups daily revenue into bars; future days are their own bars when daily, else added to their week or month. */
 export function revenueSeries(
   byDay: { date: CalendarDate; amount: number }[],
   start: CalendarDate,

@@ -242,7 +242,7 @@ type DateFieldProps = {
   className?: string;
 };
 
-/** The browser's date input. Values are plain "YYYY-MM-DD" calendar dates, so the device zone never shifts the day. */
+/** Values are plain "YYYY-MM-DD" calendar dates, so the device zone never shifts the day. */
 export function DateField({ label, value, onChange, minimumDate, maximumDate, helper, error, optional, onClear, className }: DateFieldProps) {
   const id = useId();
   const helpId = `${id}-help`;

@@ -2,11 +2,7 @@ import type { Logger } from 'pino';
 
 export type Background = ReturnType<typeof createBackground>;
 
-/**
- * Work that continues after the response, such as sending an email. It keeps
- * slow mail servers from holding up requests, and response times from showing
- * whether an account exists. Failures are logged; shutdown waits for the rest.
- */
+/** Runs work after the response so timing never reveals whether an account exists; shutdown waits for it. */
 export function createBackground(log: Logger) {
   const running = new Set<Promise<void>>();
   return {

@@ -58,7 +58,7 @@ function Providers({ children }: { children: ReactNode }) {
 
 const renderDashboard = () => render(<FacilityDashboardScreen />, { wrapper: Providers });
 const lastQuery = () => (request.mock.calls.at(-1)?.[1] as { query: { startDate: string; endDate: string } }).query;
-/** The query the dashboard sends for a period: the period, the rest of it for the chart, and what it is compared with. */
+/** The query the dashboard sends: the period, the rest of it for the chart, and its comparison period. */
 const query = (preset: DateRange['preset'], startDate: string, endDate: string, aheadUntil?: string) => {
   const c = comparisonFor({ preset, startDate, endDate });
   return { startDate, endDate, aheadUntil, compareStartDate: c.startDate, compareEndDate: c.endDate };

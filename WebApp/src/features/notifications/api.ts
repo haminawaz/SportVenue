@@ -30,7 +30,7 @@ export function useNotifications(f: NotificationFilter) {
 }
 
 export function useNotification(id: string) {
-  return useQuery({ queryKey: [...qk.notifications, 'detail', id], queryFn: () => notificationsService.get(id) });
+  return useQuery({ queryKey: [...qk.notifications, 'detail', id], queryFn: () => notificationsService.get(id), staleTime: 15_000 });
 }
 
 export function useUnreadCount() {

@@ -4,10 +4,7 @@ import { users } from './users.ts';
 
 export const userTokenPurpose = pgEnum('user_token_purpose', ['EMAIL_VERIFICATION', 'PASSWORD_RESET']);
 
-/**
- * The links we email. A user has at most one of each purpose, so asking again
- * replaces the earlier link. Used links stay, to tell "already used" from "not valid".
- */
+/** One emailed link per purpose per user; used links stay to tell "already used" from "not valid". */
 export const userTokens = pgTable(
   'user_tokens',
   {

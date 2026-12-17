@@ -1,13 +1,4 @@
-/**
- * The visitor's choices about optional storage (the cookie banner).
- *
- * Strictly necessary storage (sign-in, navigation, the theme you pick, these
- * choices) is always on and needs no consent. Analytics is the only optional
- * category, and no analytics tool exists today. Any optional tool added later
- * must check hasConsent() first and stay off until it returns true.
- *
- * Choices are kept for 12 months, then the banner asks again.
- */
+/** Necessary storage needs no consent; any optional tool must check hasConsent() first. Choices last 12 months. */
 
 export type ConsentChoices = { analytics: boolean };
 

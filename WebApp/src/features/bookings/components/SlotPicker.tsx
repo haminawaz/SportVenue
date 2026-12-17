@@ -26,10 +26,7 @@ type SlotPickerProps = {
   slotError?: string;
 };
 
-/**
- * Court, date, length and start time. Start times come from the server's
- * availability for that court and day; the server re-validates on save.
- */
+/** Start times come from the server's availability for that court and day; the server re-validates on save. */
 export function SlotPicker({ value, onChange, ignoreBookingId, courtError, slotError }: SlotPickerProps) {
   const f = useFormat();
   const today = f.today();

@@ -1,7 +1,4 @@
-/**
- * Password rules for a new password. The reset screen shows them as a live
- * checklist and the server enforces the same ones.
- */
+/** The reset screen shows these as a live checklist; the server enforces the same rules. */
 
 const PASSWORD_MIN_LENGTH = 8;
 

@@ -106,11 +106,7 @@ function Breadcrumbs({ items }: { items: Crumb[] }) {
   );
 }
 
-/**
- * Save/cancel bar at the end of a form. It sticks to the bottom of the
- * viewport while the form scrolls so the main action is always reachable, and
- * reports its height so the help button floats above it (bottomBar.ts).
- */
+/** Sticks to the viewport bottom so the main action stays reachable, and reports its height (bottomBar.ts). */
 export function FormActions({ children, note }: { children: ReactNode; note?: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   useBottomBar(bar);
@@ -134,10 +130,6 @@ export function DetailLayout({ main, side }: { main: ReactNode; side: ReactNode 
   );
 }
 
-/**
- * A form section: title and explanation on the left, fields on the right
- * (stacked on smaller screens), the layout used by settings-style forms.
- */
 export function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     // Two columns on a desktop, if the card itself is wide enough: next to the settings menu it may not be.

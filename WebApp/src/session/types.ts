@@ -9,11 +9,7 @@ export type FacilityContext = {
   currency: string;
 };
 
-/**
- * SportVenue has exactly one role: the facility owner. A signed-in session can
- * do everything in the app; the backend still authorises every request
- * against the session.
- */
+/** One role, the facility owner; the backend still authorises every request. */
 export type Session = {
   user: Pick<UserProfile, 'id' | 'firstName' | 'lastName' | 'email' | 'role'> & { phone?: string };
   /** The facility the owner is operating. Display/selection context only. */
@@ -21,7 +17,7 @@ export type Session = {
   pendingEmail?: string;
 };
 
-/** Shape of GET /api/me. The session needs only these facility fields; the full profile comes from /api/facility. */
+/** Shape of GET /api/me; the full profile comes from /api/facility. */
 export type MeResponse = {
   user: UserProfile;
   facility: FacilityContext;

@@ -11,12 +11,7 @@ function apiOrigin(): string {
   }
 }
 
-/**
- * Content-Security-Policy without nonces, so every page stays statically
- * rendered. Inline scripts are still allowed (the theme boot script and Next's
- * inline runtime need them); everything else is locked to this origin, with
- * the API as the only other host the app may call.
- */
+/** CSP without nonces keeps pages static; the theme boot script and Next's runtime need inline scripts. */
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
@@ -28,8 +23,7 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  // No upgrade-insecure-requests: HSTS already keeps the site on HTTPS, and Safari
-  // applies the upgrade to localhost too, which breaks plain-HTTP test servers.
+  // No upgrade-insecure-requests: HSTS covers HTTPS, and Safari also upgrades localhost, breaking HTTP test servers.
 ].join("; ");
 
 /** Security headers for every response. */

@@ -13,7 +13,7 @@ import { useCustomerCredits } from '../api';
 
 const LINK = 'font-semibold text-accent underline-offset-4 hover:underline';
 
-/** Every credit of a customer: where it came from, what it paid for, and what is left. Nothing while they never had any. */
+/** Every credit of a customer: its source, what it paid for and what is left; nothing if they never had any. */
 export function CustomerCredit({ customerId }: { customerId: string }) {
   const f = useFormat();
   const { data } = useCustomerCredits(customerId);

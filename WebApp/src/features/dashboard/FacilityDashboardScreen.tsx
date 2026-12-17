@@ -13,11 +13,7 @@ import { useAnalytics } from './hooks/useAnalytics';
 import type { DateRange } from './types/facilityDashboard.types';
 import { buildPresetRange, calendarPeriodEnd, comparisonFor, DEFAULT_PRESET, greetingFor, isSameRange, rangeLabel } from './utils/dashboardFormatters';
 
-/**
- * Home screen: a greeting for the time of day at the facility, the period
- * picker, and the full facility report (revenue, bookings, utilization, peak
- * hours, customers, outstanding payments, cancellations) for that period.
- */
+/** Home screen: a greeting, the period picker and the full facility report for that period. */
 export function FacilityDashboardScreen() {
   const { session } = useSession();
   const { facility, user } = session;
@@ -51,7 +47,7 @@ export function FacilityDashboardScreen() {
     };
   }, [syncToday]);
 
-  // This week, month and quarter run to their last day on the chart: the days still to come show what is already booked.
+  // Week, month and quarter run to their last day on the chart, so future days show what is already booked.
   const periodEnd = calendarPeriodEnd(range.preset, today);
   const aheadUntil = periodEnd && periodEnd > range.endDate ? periodEnd : undefined;
   // Like for like: this week so far against the same days last week, and so on.

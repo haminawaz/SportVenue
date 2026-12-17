@@ -2,11 +2,7 @@ import { vi } from 'vitest';
 
 import type { Analytics } from '@/domain/types';
 
-/**
- * The landing pages show the sample club's real dashboard over the eight full
- * weeks (Monday to Sunday) before the capture week, so its numbers must read as
- * a growing business whichever day the screenshots are taken.
- */
+/** The landing pages show the last eight full weeks, so they must read as growth whichever day they are captured. */
 async function lastEightWeeksAsOf(now: Date): Promise<Analytics> {
   vi.useFakeTimers({ now, toFake: ['Date'] });
   vi.resetModules();

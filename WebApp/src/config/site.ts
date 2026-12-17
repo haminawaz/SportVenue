@@ -1,14 +1,6 @@
 import type { Metadata } from 'next';
 
-/**
- * Public site details for metadata, robots.txt and the sitemap.
- *
- * The site's own address is not hard-coded: set NEXT_PUBLIC_SITE_URL (for
- * example in the Vercel project settings) to the production domain. On Vercel
- * the production domain Vercel assigns is used when that variable is unset.
- * Without either, canonical links stay relative and the sitemap is left empty
- * rather than pointing at a made-up host.
- */
+/** URL from NEXT_PUBLIC_SITE_URL or Vercel's domain; without either, links stay relative and the sitemap is empty. */
 
 function fromEnv(): URL | null {
   const raw = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
@@ -38,10 +30,6 @@ const SHARE_IMAGE = {
   alt: 'SportVenue: the back office for your sports facility. The SportVenue dashboard for a padel club.',
 };
 
-/**
- * Open Graph and Twitter fields every page shares. Metadata merges shallowly,
- * so a page that sets its own `openGraph` or `twitter` replaces the layout's
- * whole object, share image included: spread these in first.
- */
+/** Metadata merges shallowly, so a page setting its own openGraph or twitter must spread these in first. */
 export const OPEN_GRAPH_BASE = { type: 'website', siteName: SITE_NAME, locale: 'en_US', images: [SHARE_IMAGE] } satisfies Metadata['openGraph'];
 export const TWITTER_BASE = { card: 'summary_large_image', images: [SHARE_IMAGE] } satisfies Metadata['twitter'];

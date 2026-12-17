@@ -12,11 +12,7 @@ import { Modal } from '@/ui/Dialogs';
 import { SwitchRow } from '@/ui/Fields';
 import { Portal } from '@/ui/Overlay';
 
-/**
- * Public pages that show the floating cookie badge. In the signed-in app the
- * badge would sit on the sidebar and the form save bars, so the same settings
- * live under Settings > General instead.
- */
+/** Signed in, the badge would cover the sidebar and save bars, so the settings live under Settings > General. */
 const BADGE_PATHS = ['/welcome', '/sign-in', '/request-demo', '/forgot-password', '/reset-password', '/verify-email', '/privacy', '/terms', '/cookies'];
 
 /** What the server renders: choices live in the browser, so nothing shows until hydration. */
@@ -31,12 +27,7 @@ export function useOpenCookieSettings() {
   return open;
 }
 
-/**
- * Cookie consent: a banner on the first visit (reject and accept side by side,
- * equally weighted), a settings dialog, and a floating badge on public pages to
- * change or withdraw the choice later. Nothing optional runs today; any tool
- * added later must check hasConsent() from lib/consent.
- */
+/** Banner with equally weighted reject and accept, a settings dialog and a badge; optional tools check hasConsent(). */
 export function CookieConsentProvider({ children }: { children: ReactNode }) {
   const record = useSyncExternalStore<ConsentRecord | null | typeof UNKNOWN>(consentStore.subscribe, consentStore.get, () => UNKNOWN);
   const pathname = usePathname();

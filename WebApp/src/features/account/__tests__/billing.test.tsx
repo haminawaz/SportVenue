@@ -1,4 +1,4 @@
-/** The plan page and the notice above every page: with a plan, near the end of a trial, after it, and without a plan. */
+/** Plan page and the notice above every page: with a plan, near trial end, after it, and without a plan. */
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

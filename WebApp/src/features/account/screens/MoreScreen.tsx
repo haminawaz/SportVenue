@@ -13,11 +13,7 @@ import { Avatar } from '@/ui/Avatar';
 import type { IconType } from '@/ui/icon';
 import { Page, PageHeader } from '@/ui/Page';
 
-/**
- * Everything beyond the daily screens, in one overview. On the web the
- * sidebar already lists these areas; this page keeps the mobile app's /more
- * link working and gives a summary of each.
- */
+/** Overview of the areas beyond the daily screens; keeps the mobile app's /more link working on the web. */
 export function MoreScreen() {
   const { session } = useSession();
   const unread = useUnreadCount();

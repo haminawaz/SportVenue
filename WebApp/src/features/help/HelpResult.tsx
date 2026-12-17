@@ -36,11 +36,7 @@ const WEEKDAYS: Record<Weekday, string> = { 0: 'Sundays', 1: 'Mondays', 2: 'Tues
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 const change = (pct: number | null | undefined) => (pct == null ? null : `${pct > 0 ? '+' : ''}${pct.toFixed(1)}% vs the period before`);
 
-/**
- * An answer from live data: the help assistant runs the same API calls as the
- * screens (analytics, payments, bookings, balances) for the dates the owner
- * picked, and sums up what comes back, with a link to the full screen.
- */
+/** Answers from the same API calls as the screens for the picked dates, with a link to the full screen. */
 export function HelpResult({ topic, startDate, endDate, onSettled, onGo }: ResultProps) {
   const t = dataTopic(topic);
   const dates = startDate && endDate ? { startDate, endDate } : null;

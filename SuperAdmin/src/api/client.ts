@@ -1,7 +1,4 @@
-/**
- * The only place that calls the backend. The session is an HttpOnly cookie that
- * scripts cannot read, so there is no token here, and nothing is ever logged.
- */
+/** The only caller of the backend; the session is an HttpOnly cookie, so no token here, and nothing is logged. */
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 // Built into the pages. Without it, this stops the build instead of making a panel that cannot reach anything.
 if (!API_URL || !URL.canParse(API_URL)) throw new Error('Set NEXT_PUBLIC_API_URL to the address of the backend, for example https://api.your-domain.');
@@ -48,7 +45,7 @@ export async function request<T = void>(path: string, { method = 'GET', query = 
   throw new ApiError(response.status, message, code, fieldErrors);
 }
 
-/** What to tell the person. The server writes its refusals for people. A failure of its own says nothing useful. */
+/** The server writes its refusals for people; its own failures say nothing useful. */
 export function messageOf(error: unknown): string {
   if (error instanceof NetworkError) return 'SportVenue cannot be reached. Check your connection and try again.';
   if (error instanceof ApiError && error.status < 500 && error.message) return error.message;

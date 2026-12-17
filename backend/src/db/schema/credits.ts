@@ -5,11 +5,7 @@ import { bookingAdjustments, bookings, payments } from './bookings.ts';
 import { id, moment, money } from './columns.ts';
 import { facilities } from './facilities.ts';
 
-/**
- * What a facility owes a customer as credit: one row for each time a refund
- * that was due became credit. Triggers keep `used` equal to the sum of
- * `credit_uses`, and refuse any other change. `remaining` can never fall below 0.
- */
+/** Triggers keep `used` equal to the sum of `credit_uses` and refuse other changes; `remaining` never goes below 0. */
 export const customerCredits = pgTable(
   'customer_credits',
   {

@@ -10,7 +10,7 @@ import { formatMoney, round2 } from '../../lib/money.ts';
 import { findTerms } from '../billing/repository.ts';
 import { findHours, lockFacility, type Hours } from '../facility/repository.ts';
 import { addNotification } from '../notifications/repository.ts';
-import { quote } from '../pricing/quote.ts';
+import { quote, type Rate } from '../pricing/quote.ts';
 import { findRules, logChange } from '../pricing/repository.ts';
 import * as repository from './repository.ts';
 import { courtInput, type CourtInput } from './schemas.ts';
@@ -18,6 +18,23 @@ import { courtInput, type CourtInput } from './schemas.ts';
 type Slot = { startAt: string; endAt: string; status: 'FREE' | 'BOOKED' | 'CLOSED' | 'PAST'; bookingId?: string; customerName?: string; rate?: number };
 
 const openMinutes = (day: Hours) => (day.closed ? 0 : minutesOf(day.close) - minutesOf(day.open));
+
+/** One court's day in slots of its length; `booked` holds that court's bookings of the day. */
+function dayOf(court: repository.Court, hours: Hours[], booked: Awaited<ReturnType<typeof repository.findBooked>>, rates: Rate[], date: string, now: string) {
+  const day = hours[weekdayOf(date)]!;
+  const step = court.slotMinutes;
+  const slots: Slot[] = [];
+  for (let m = minutesOf(day.open); !day.closed && m + step <= minutesOf(day.close); m += step) {
+    const startAt = atMinute(date, m);
+    const endAt = atMinute(date, m + step);
+    const booking = booked.find((b) => overlaps(b.startAt, b.endAt, startAt, endAt));
+    if (booking) slots.push({ startAt, endAt, status: 'BOOKED', bookingId: booking.id, customerName: booking.customerName });
+    else if (court.status !== 'ACTIVE') slots.push({ startAt, endAt, status: 'CLOSED' });
+    else if (startAt < now) slots.push({ startAt, endAt, status: 'PAST' });
+    else slots.push({ startAt, endAt, status: 'FREE', rate: quote(court, rates, startAt, atMinute(date, m + 60)).price });
+  }
+  return { courtId: court.id, date, slotMinutes: step, slots };
+}
 
 export type CourtService = ReturnType<typeof createCourtService>;
 
@@ -98,26 +115,19 @@ export function createCourtService({ db }: { db: Database }) {
         await repository.deleteCourt(tx, owner, id);
       }),
 
-    /** The day in slots of the court's length, each free, booked, past, or closed because the court takes no bookings. */
+    /** The day in slots of the court's length: free, booked, past, or closed. */
     async availability(owner: Owner, id: string, date: string) {
       const court = await repository.findCourt(db, owner, id);
       if (!court) throw notFound('Court');
-      const [hours, booked, rates] = await Promise.all([findHours(db, owner.facilityId), repository.findBooked(db, owner, id, date), findRules(db, owner, id)]);
-      const day = hours[weekdayOf(date)]!;
-      const now = nowIn(owner.timezone);
-      const step = court.slotMinutes;
+      const [hours, booked, rates] = await Promise.all([findHours(db, owner.facilityId), repository.findBooked(db, owner, date, id), findRules(db, owner, id)]);
+      return dayOf(court, hours, booked, rates, date, nowIn(owner.timezone));
+    },
 
-      const slots: Slot[] = [];
-      for (let m = minutesOf(day.open); !day.closed && m + step <= minutesOf(day.close); m += step) {
-        const startAt = atMinute(date, m);
-        const endAt = atMinute(date, m + step);
-        const booking = booked.find((b) => overlaps(b.startAt, b.endAt, startAt, endAt));
-        if (booking) slots.push({ startAt, endAt, status: 'BOOKED', bookingId: booking.id, customerName: booking.customerName });
-        else if (court.status !== 'ACTIVE') slots.push({ startAt, endAt, status: 'CLOSED' });
-        else if (startAt < now) slots.push({ startAt, endAt, status: 'PAST' });
-        else slots.push({ startAt, endAt, status: 'FREE', rate: quote(court, rates, startAt, atMinute(date, m + 60)).price });
-      }
-      return { courtId: court.id, date, slotMinutes: step, slots };
+    /** The same for every court, in one answer, for the day schedule. */
+    async availabilityOfAll(owner: Owner, date: string) {
+      const [all, hours, booked, rates] = await Promise.all([repository.findCourts(db, owner), findHours(db, owner.facilityId), repository.findBooked(db, owner, date), findRules(db, owner)]);
+      const now = nowIn(owner.timezone);
+      return all.map((court) => dayOf(court, hours, booked.filter((b) => b.courtId === court.id), rates, date, now));
     },
   };
 }

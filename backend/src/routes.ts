@@ -54,10 +54,7 @@ type Dependencies = {
   log: Logger;
 };
 
-/**
- * The API of the web app: what visitors may use, then everything an owner
- * does. The order is the security: nothing below `requireSession` is open.
- */
+/** The order is the security: nothing below `requireSession` is open. */
 export function createOwnerApi({ config, db, mailer, auth, billing, notifications, limits, limiter, background, log }: Dependencies) {
   const cookie = createSessionCookie({ name: 'sportvenue_session', production: config.production, sessionTtlMs: config.sessionTtlMs });
   const router = Router();

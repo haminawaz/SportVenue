@@ -23,14 +23,10 @@ const AGES = [
 
 export type AnalyticsService = ReturnType<typeof createAnalyticsService>;
 
-/** The dashboard's report. Revenue is the value of the games played in a period (not cancelled), whether or not they are paid yet. */
+/** Revenue is the value of non-cancelled games in the period, paid or not. */
 export function createAnalyticsService({ db }: { db: Database }) {
   return {
-    /**
-     * Compared with `compare`, or by default with the period of the same length
-     * just before. With `aheadUntil`, also what is already booked for the days
-     * after the period, kept apart from every total.
-     */
+    /** Compares with `compare` or the preceding period; `aheadUntil` adds future bookings, outside every total. */
     async report(owner: Owner, period: Period, { aheadUntil, compare }: { aheadUntil?: string; compare?: Period }) {
       const { startDate, endDate } = period;
       const span = daysBetween(startDate, endDate) + 1;

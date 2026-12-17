@@ -28,20 +28,12 @@ type AuthLayoutProps = {
   points?: string[];
   /** The form went through: the mascot cheers. */
   cheer?: boolean;
-  /** A wider form column, for a longer form laid out two fields a row (sign-up), so it stays one screen tall like log in. */
+  /** A wider form column for two-fields-a-row forms (sign-up), so it stays one screen tall. */
   wide?: boolean;
   children: ReactNode;
 };
 
-/**
- * Frame for the signed-out screens (log in, get started, password help). On
- * desktop a brand panel (soft brand green in light appearance, ink in dark)
- * with the mascot, the title and points sits beside the form; on smaller
- * screens the mascot is a banner above the title. The
- * mascot reacts to the form in <main>. Only one mascot is ever mounted. The
- * desktop panel is exactly one screen tall and stays put, so a form that runs
- * longer than the screen never stretches it.
- */
+/** Signed-out frame: a fixed one-screen brand panel on desktop, a mascot banner on smaller screens; one mascot only. */
 export function AuthLayout({ eyebrow, title, lead, points, cheer, wide, children }: AuthLayoutProps) {
   const router = useAppRouter();
   const { scheme } = useTheme();

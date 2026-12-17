@@ -1,9 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-/**
- * Globals, like the web app. On Windows, importing from 'vitest' fails when the
- * terminal's drive letter is lower case, which is how VS Code opens it.
- */
+/** Globals: on Windows, importing from 'vitest' fails when the drive letter is lower case (as VS Code opens it). */
 export default defineConfig({
   test: {
     projects: [

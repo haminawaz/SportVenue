@@ -29,11 +29,7 @@ export const today = () => todayIn(db.facility.timezone);
 const courtName = (id: string) => db.courts.find((c) => c.id === id)?.name ?? 'Deleted court';
 const customerOf = (id: string) => db.customers.find((c) => c.id === id);
 
-/**
- * Amount paid per booking. Payments are only ever appended, so the totals are
- * rebuilt when the list grows or is swapped for another owner's, instead of
- * scanning every payment for every booking.
- */
+/** Paid amount per booking; payments are append-only, so totals rebuild only when the list grows or is swapped. */
 let paidIndex: { list: StoredPayment[]; length: number; totals: Map<string, number> } | null = null;
 export const paidFor = (bookingId: string) => {
   if (paidIndex?.list !== db.payments || paidIndex.length !== db.payments.length) {
@@ -350,13 +346,7 @@ function revenueByDay(from: string, to: string) {
   return dates(from, to).map((date) => ({ date, amount: round2(totals.get(date) ?? 0) }));
 }
 
-/**
- * The report for a period, compared with `compare` (for example the same days
- * last week) or by default with the period of the same length before it. With
- * `aheadUntil` (a date after the period), it also returns the revenue already
- * booked for each day after the period up to that date, kept apart from every
- * total and comparison.
- */
+/** Compares with `compare` or the period before; `aheadUntil` adds later booked revenue, kept out of all totals. */
 export function analyticsView(startDate: string, endDate: string, aheadUntil?: string, compare?: { startDate: string; endDate: string }): Analytics {
   const span = daysBetween(startDate, endDate) + 1;
   const prevEnd = compare?.endDate ?? addDays(startDate, -1);

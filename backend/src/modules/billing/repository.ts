@@ -9,10 +9,10 @@ type Db = Database | Transaction;
 
 const today = sql`(now() at time zone ${facilities.timezone})::date`;
 
-/** A trial, or a plan that was cancelled, ends on its date. A paid plan is due that day, and ends after its days of grace. */
+/** Trials and cancelled plans end on their date; a paid plan ends after its grace days. */
 const ended = sql<boolean>`(case when ${subscriptions.status} in ('TRIALING', 'CANCELLED') then ${subscriptions.renewsOn} <= ${today} else ${subscriptions.renewsOn} + ${subscriptions.graceDays}::int < ${today} end)`;
 
-/** Where a facility is with its plan. Worked out from the same dates as `ended`, for lists and counts. Needs `facilities` in the query. */
+/** Same dates as `ended`, for lists and counts. Needs `facilities` in the query. */
 export const PHASES = ['NONE', 'TRIAL', 'TRIAL_ENDED', 'ACTIVE', 'GRACE', 'EXPIRED', 'CANCELLED'] as const;
 export type Phase = (typeof PHASES)[number];
 export const phase = sql<Phase>`(case
@@ -26,10 +26,7 @@ export const phase = sql<Phase>`(case
 export const lastDay = sql<string | null>`(case when ${subscriptions.status} in ('TRIALING', 'CANCELLED') then ${subscriptions.renewsOn} - 1 else ${subscriptions.renewsOn} + ${subscriptions.graceDays}::int end)::text`;
 export const hasEnded = sql<boolean>`coalesce(${subscriptions.termsFixedAt} is not null and ${ended}, false)`;
 
-/**
- * The facility's terms, or null if nobody has given it a plan. `ended` is
- * worked out here each time, so it is right from the first minute of that day.
- */
+/** Null without a plan; `ended` is computed on each read so it is right from the first minute of that day. */
 export async function findTerms(db: Db, facilityId: string) {
   const { plan, status, price, currency, interval, intervalCount, renewsOn, graceDays, courtsLimit, cardBrand, cardLast4, cardExpires } = subscriptions;
   const [row] = await db
@@ -61,7 +58,7 @@ export const findOffers = (db: Db) => db.select().from(plans).where(onOffer).ord
 
 export type Plan = typeof plans.$inferSelect;
 
-/** Names who makes the changes to plans and terms that follow in this transaction. The database refuses them otherwise. */
+/** Required before changing plans or terms in a transaction: the database refuses unnamed changes. */
 export const actAs = (tx: Transaction, actor: string) => tx.execute(sql`select set_config('sportvenue.actor', ${actor}, true)`);
 
 const closeRequests = (tx: Transaction, facilityId: string) =>
@@ -73,11 +70,7 @@ const closeRequests = (tx: Transaction, facilityId: string) =>
 /** How long one payment lasts: an interval in SQL, for example '3 months'. */
 const period = (interval: SQLWrapper | 'MONTH' | 'YEAR', count: SQLWrapper | number) => sql`(${count}::int * case ${interval}::text when 'YEAR' then interval '1 year' else interval '1 month' end)`;
 
-/**
- * Goes on with the terms the facility already has. Renewed in time, or in the
- * days of grace, the new period follows the old one. After that it starts
- * today. False when the facility has no terms to go on with.
- */
+/** Renewed by the end of grace, the new period follows the old one; later, it starts today. */
 export async function renewTerms(tx: Transaction, facilityId: string, actor: string) {
   await actAs(tx, actor);
   const start = sql`(select case when ${ended} then ${today} else ${subscriptions.renewsOn} end from ${facilities} where ${facilities.id} = ${subscriptions.facilityId})`;
@@ -90,11 +83,7 @@ export async function renewTerms(tx: Transaction, facilityId: string, actor: str
   return rows.length > 0;
 }
 
-/**
- * Cancels the plan or the trial. What was agreed stays as it is, also the date:
- * it works until `renews_on`, and then it ends without days of grace. False
- * when there is nothing to cancel.
- */
+/** Keeps the agreed terms: it works until `renews_on`, then ends with no grace days. */
 export async function cancelTerms(tx: Transaction, facilityId: string, actor: string) {
   await actAs(tx, actor);
   const rows = await tx
@@ -105,11 +94,7 @@ export async function cancelTerms(tx: Transaction, facilityId: string, actor: st
   return rows.length > 0;
 }
 
-/**
- * Gives a facility a plan: the only way its terms are ever changed. The plan's
- * terms are copied, so nothing that happens to the plan later reaches them. A
- * trigger records the change under `actor`.
- */
+/** The only way terms change; the plan is copied so later plan edits never reach them. */
 export async function assignPlan(tx: Transaction, facilityId: string, plan: Plan, { as, actor }: { as: 'TRIALING' | 'ACTIVE'; actor: string }) {
   await actAs(tx, actor);
   const { id: planId, name, price, currency, interval, intervalCount, graceDays, courtsLimit } = plan;

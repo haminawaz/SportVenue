@@ -22,11 +22,7 @@ const LINK_PROBLEMS: Record<string, { title: string; message: string }> = {
   VERIFY_INVALID: { title: 'This link is not valid', message: 'It may be incomplete, or replaced by a newer one. Use the link in the latest email we sent you.' },
 };
 
-/**
- * Opened from the link in the confirmation email (/verify-email?token=...).
- * It waits for a press instead of confirming by itself, because some mail
- * services open every link in a message to scan it.
- */
+/** Waits for a press instead of confirming on load, because some mail services open every link to scan it. */
 export function VerifyEmailScreen() {
   const token = useSearchParams().get('token') ?? '';
   const verify = useVerifyEmail();

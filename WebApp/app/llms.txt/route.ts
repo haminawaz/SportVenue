@@ -1,10 +1,6 @@
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/config/site';
 
-/**
- * /llms.txt (llmstxt.org): a short, plain summary of the public site for
- * language-model tools. Optional and not a search ranking factor. Links are
- * absolute once the site's address is known (see config/site.ts).
- */
+/** /llms.txt (llmstxt.org) for language-model tools; links become absolute once the site's address is known. */
 export const dynamic = 'force-static';
 
 const url = (path: string) => (SITE_URL ? new URL(path, SITE_URL).toString() : path);

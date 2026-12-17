@@ -38,7 +38,7 @@ type Options = {
   logStream?: { write: (line: string) => void };
 };
 
-/** Builds the Express app without starting it. `settle` waits for emails that are still being sent, and `jobs` run only when called. */
+/** Builds the app without starting it; `settle` waits for pending emails, and `jobs` run only when called. */
 export async function buildApp({ config, db, mailer, logStream }: Options) {
   const log = pino({ level: config.logLevel, serializers: { err: loggableError } }, logStream ?? process.stdout);
 

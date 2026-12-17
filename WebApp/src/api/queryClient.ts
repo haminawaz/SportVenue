@@ -13,12 +13,7 @@ function shouldRetry(failureCount: number, error: unknown) {
   return true;
 }
 
-/**
- * Returning to the tab counts as "focus" (TanStack Query listens to the
- * browser's visibilitychange event), so stale queries refetch after a
- * meaningful time away, as the mobile app does on AppState "active". Going
- * offline pauses queries via the browser's online/offline events.
- */
+/** Returning to the tab counts as focus, so stale queries refetch; going offline pauses queries. */
 export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {

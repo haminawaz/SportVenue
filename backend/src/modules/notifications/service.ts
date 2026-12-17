@@ -29,7 +29,7 @@ export function createNotificationService({ config, db, mailer, background }: De
     return notification;
   }
 
-  /** Emails the owner if they switched on both email and this kind of news. 'always' is for what they must know about their own account. */
+  /** Emails only if the owner enabled email and this kind; 'always' is for news about their own account. */
   async function email(facilityId: string, setting: EmailSetting | 'always', { title, body, path }: { title: string; body: string; path: string }) {
     const recipient = await repository.findRecipient(db, facilityId);
     if (!recipient || (setting !== 'always' && !(recipient.preferences.email && recipient.preferences[setting]))) return;

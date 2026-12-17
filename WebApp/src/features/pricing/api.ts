@@ -27,13 +27,13 @@ export function usePricingRules(courtId?: string) {
   return useQuery({ queryKey: [...qk.pricing, 'rules', courtId ?? 'all'], queryFn: () => pricingService.rules(courtId), staleTime: 60_000 });
 }
 export function usePricingRule(id: string, enabled = !!id) {
-  return useQuery({ queryKey: [...qk.pricing, 'rule', id], queryFn: () => pricingService.rule(id), enabled });
+  return useQuery({ queryKey: [...qk.pricing, 'rule', id], queryFn: () => pricingService.rule(id), staleTime: 15_000, enabled });
 }
 export function useDiscounts() {
   return useQuery({ queryKey: [...qk.pricing, 'discounts'], queryFn: pricingService.discounts, staleTime: 60_000 });
 }
 export function useDiscount(id: string, enabled = !!id) {
-  return useQuery({ queryKey: [...qk.pricing, 'discount', id], queryFn: () => pricingService.discount(id), enabled });
+  return useQuery({ queryKey: [...qk.pricing, 'discount', id], queryFn: () => pricingService.discount(id), staleTime: 15_000, enabled });
 }
 export function usePricingHistory() {
   return useInfiniteQuery({
@@ -41,6 +41,7 @@ export function usePricingHistory() {
     queryFn: ({ pageParam }) => pricingService.history(pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+    staleTime: 30_000,
   });
 }
 

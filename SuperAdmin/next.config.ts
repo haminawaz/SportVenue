@@ -6,11 +6,7 @@ const isDev = process.env.NODE_ENV === "development";
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
 const apiOrigin = URL.canParse(apiUrl) ? new URL(apiUrl).origin : "";
 
-/**
- * Content-Security-Policy without nonces, so every page stays statically
- * rendered. Next's inline runtime needs inline scripts. Everything else is
- * locked to this origin, with the API as the only other host.
- */
+/** CSP without nonces keeps pages static; Next's runtime needs inline scripts; the API is the only other host. */
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,

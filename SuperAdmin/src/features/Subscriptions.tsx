@@ -114,7 +114,7 @@ function Details({ owner, plans }: { owner: Owner; plans: Plan[] }) {
   const approved = owner.status === 'ACTIVE' || owner.status === 'DISABLED';
   const base = `/owners/${owner.id}/subscription`;
   const version = terms?.version ?? null;
-  /** Renewing and giving a plan also answer the open request, so the server wants to know which one was on the screen. */
+  /** Renewing or giving a plan answers the open request, so the server needs to know which one was shown. */
   const shown = { version, requestedAt: request?.at ?? null };
   // The web app shows what the plan costs today next to "Ask to renew". Renewing keeps what was agreed.
   const today = request && !request.plan ? plans.find((plan) => plan.id === terms?.planId && plan.active && plan.approved) : undefined;

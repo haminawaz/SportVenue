@@ -3,12 +3,7 @@ import { boolean, check, index, jsonb, pgTable, text, uuid } from 'drizzle-orm/p
 
 import { createdAt, id, moment, updatedAt } from './columns.ts';
 
-/**
- * The one account that runs the platform. Not a user: it has no facility, and
- * owners cannot become it. `only_one` is always true and unique, so there is
- * never a second row. A trigger lets only the owner of the tables (the seed)
- * add or remove the row, so the running server cannot.
- */
+/** Exactly one row (`only_one` is unique); a trigger lets only the table owner (the seed) add or remove it. */
 export const superAdmin = pgTable(
   'super_admin',
   {
@@ -24,7 +19,7 @@ export const superAdmin = pgTable(
   (t) => [check('super_admin_one_row', sql`${t.onlyOne}`), check('super_admin_email_lowercase', sql`${t.email} = lower(${t.email})`)],
 );
 
-/** Where the Super Admin is signed in. Separate from `sessions`, so one kind of session can never pass for the other. */
+/** Separate from `sessions`, so an admin session can never pass for an owner's, or the reverse. */
 export const superAdminSessions = pgTable(
   'super_admin_sessions',
   {
@@ -39,11 +34,7 @@ export const superAdminSessions = pgTable(
   (t) => [index('super_admin_sessions_admin_idx').on(t.adminId)],
 );
 
-/**
- * What the Super Admin did, written in the same transaction. Rows cannot be
- * changed or deleted. Names are copied, so an entry still reads well when its
- * target has been renamed.
- */
+/** Append-only, written in the same transaction; names are copied so entries survive renames. */
 export const adminAuditLog = pgTable(
   'admin_audit_log',
   {

@@ -1,12 +1,7 @@
 const KEY = 'sportvenue.accessToken';
 export const SESSION_MARKER_KEY = 'sportvenue.session';
 
-/**
- * The demo's access token. Only the mock server hands one out: the live API
- * keeps the session in an HttpOnly cookie, which scripts cannot read. It lives
- * in sessionStorage, so it survives a reload but ends with the tab. (The
- * mobile app uses the device keychain instead.)
- */
+/** The demo's token (the live API uses an HttpOnly cookie), in sessionStorage so it ends with the tab. */
 function webStore(): Storage | null {
   try {
     return typeof window !== 'undefined' ? window.sessionStorage : null;
@@ -39,16 +34,7 @@ export const tokenStorage = {
   },
 };
 
-/**
- * What this browser knows about its session with the live API. The cookie is
- * invisible to scripts, so this remembers that there is one: visitors who never
- * signed in then don't call the API at all. It holds no secret and grants
- * nothing; the API decides who is signed in.
- *
- * "signingOut" means the server has not confirmed a log-out yet. If it never
- * does (offline, or the tab was closed), the cookie still works and the next
- * page load has to finish the job.
- */
+/** Records that a cookie session exists and grants nothing; "signingOut" means the server hasn't confirmed yet. */
 export const sessionMarker = {
   get(): 'signedIn' | 'signingOut' | null {
     try {

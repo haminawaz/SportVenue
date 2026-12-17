@@ -50,10 +50,7 @@ type DataTableProps<T> = {
   dense?: boolean;
 };
 
-/**
- * True while the element is wider inside than out (its content scrolls
- * sideways), so the scroll area joins the tab order only when it needs to.
- */
+/** The scroll area joins the tab order only while its content scrolls sideways. */
 function useScrollsX<E extends HTMLElement>() {
   const ref = useRef<E>(null);
   const [scrolls, setScrolls] = useState(false);
@@ -158,11 +155,7 @@ type InfiniteTableProps<T> = Omit<DataTableProps<T>, 'rows'> & {
   noun: [string, string];
 };
 
-/**
- * A server-paged table: skeleton while loading, error with retry, empty
- * state, a "showing x of y" footer, and the next page loading as the end of
- * the table scrolls into view (or with Load more).
- */
+/** Server-paged table that loads the next page as its end scrolls into view (or with Load more). */
 export function InfiniteTable<T>({ query, empty, errorTitle = "Couldn't load this list", noun, ...table }: InfiniteTableProps<T>) {
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const total = query.data?.pages[0]?.total ?? 0;

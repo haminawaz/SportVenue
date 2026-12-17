@@ -1,7 +1,7 @@
 import { hashToken } from '../src/lib/tokens.ts';
 import { ADMIN, ADMIN_COOKIE, ADMIN_ORIGIN, asAdmin, asOwner, COOKIE, createVerifiedOwner, fromPanel, ORIGIN, PASSWORD, seedAdmin, signIn, startApp, type Harness } from './support/harness.ts';
 
-/** The one Super Admin: how the account comes to exist, signs in and changes its password, and that nobody else gets in. */
+/** The one Super Admin: seeding, sign-in, password change, and that nobody else gets in. */
 
 const NEW_PASSWORD = 'another-long-5678';
 

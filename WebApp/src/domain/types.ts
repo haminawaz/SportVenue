@@ -1,11 +1,4 @@
-/**
- * SportVenue sports-facility domain types (API contract).
- *
- * Conventions:
- * - Money is in major units of the facility currency (45.5 = $45.50), at most two decimals.
- * - Timestamps without an offset ("2026-09-29T20:00:00") are facility-local wall time.
- * - Every derived figure (totals, balances, utilization, analytics) is computed by the server.
- */
+/** Money in major units (45.5 = $45.50); offset-less timestamps are facility-local; totals come from the server. */
 
 import type { CalendarDate } from '@/lib/datetime';
 
@@ -127,10 +120,7 @@ export type CustomerInput = {
 /* ---------- Bookings ---------- */
 
 export type BookingStatus = 'CONFIRMED' | 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
-/**
- * REFUND_DUE: paid more than it costs now, and neither given back nor kept as
- * credit yet. CREDITED: everything that was paid became credit.
- */
+/** REFUND_DUE: paid more than it now costs, not yet returned or credited. CREDITED: all that was paid became credit. */
 export type PaymentStatus = 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' | 'REFUNDED' | 'CREDITED' | 'REFUND_DUE';
 
 export type BookingEvent = {
@@ -171,7 +161,7 @@ export type Booking = {
   createdAt: LocalDateTime;
 };
 
-/** Why a booking's money is not simply "paid": something became due back, a dearer slot used it, or it was given back, or kept as credit. */
+/** Why money is not simply "paid": something became due back, a dearer slot used it, or it was refunded or credited. */
 export type BookingAdjustment = {
   id: ID;
   kind: 'REFUND_DUE' | 'USED' | 'REFUNDED' | 'CREDITED';
@@ -374,7 +364,7 @@ export type Role = 'OWNER';
 
 export type UserProfile = { id: ID; firstName: string; lastName: string; email: string; phone?: string; role: Role };
 
-/** The facility's terms. Plans, prices and limits are set by whoever runs SportVenue and come from the API: never write one in the app. */
+/** Plans, prices and limits come from the API and are set by SportVenue's operator: never hard-code one. */
 export type Subscription = {
   /** NONE: nobody has given the facility a plan yet. It has no limits, and the plan's fields are missing. */
   status: 'NONE' | 'ACTIVE' | 'TRIALING' | 'PAST_DUE' | 'CANCELLED';
@@ -408,21 +398,13 @@ export type PlanOffer = { id: ID; name: string; price: number; currency: string;
 export type Analytics = {
   period: { startDate: CalendarDate; endDate: CalendarDate };
   currency: string;
-  /**
-   * The period every changePercent is measured against: the one the request
-   * asked for (compareStartDate, compareEndDate), or by default the period of
-   * the same length just before. Absent from backends that don't report it.
-   */
+  /** The period changePercent compares against (requested, or the one just before); absent if not reported. */
   comparison?: { startDate: CalendarDate; endDate: CalendarDate };
   revenue: {
     total: number;
     changePercent: number | null;
     byDay: { date: CalendarDate; amount: number }[];
-    /**
-     * Only when the request sets `aheadUntil`: revenue already booked for each
-     * day after the period up to that date (bookings not yet played). It is not
-     * part of `total` or the comparison. Absent means unknown, not zero.
-     */
+    /** Only with `aheadUntil`: booked revenue per later day, outside `total`; absent means unknown, not zero. */
     bookedAhead?: { date: CalendarDate; amount: number }[];
   };
   bookings: { total: number; changePercent: number | null; averagePerDay: number; averageValue: number };
@@ -437,11 +419,7 @@ export type Analytics = {
 
 /* ---------- Help assistant chats ---------- */
 
-/**
- * One message in a help chat. Only the structure is stored (which question,
- * which dates), never the figures: an answer is run again against live data
- * each time it is shown, so a chat never holds customer names or amounts.
- */
+/** Stores structure only: answers rerun on live data, so a chat never holds customer names or amounts. */
 export type HelpMessage = { id: ID; at: string } & (
   | { from: 'owner'; kind: 'question'; topic: string }
   | { from: 'owner'; kind: 'dates'; startDate: CalendarDate; endDate: CalendarDate; label: string }
@@ -456,9 +434,5 @@ export type HelpChat = { id: ID; title: string; createdAt: string; updatedAt: st
 
 export type HelpChatSummary = Omit<HelpChat, 'messages'> & { messageCount: number };
 
-/**
- * Each owner keeps at most this many chats. Starting another is refused
- * (409, code HELP_CHAT_LIMIT) until the owner deletes one; nothing is removed
- * on their behalf.
- */
+/** More chats are refused (409 HELP_CHAT_LIMIT) until the owner deletes one; nothing is removed for them. */
 export const HELP_CHAT_LIMIT = 10;

@@ -11,11 +11,7 @@ import { Button } from './Button';
 /** `head` is for the column that names the row. */
 export type Column<T> = { label: string; cell: (row: T) => ReactNode; head?: boolean };
 
-/**
- * A table that turns into one block for each row where there is no room for
- * columns. It looks at its own width, not that of the window. The roles are
- * there because `display: block` takes them away in some browsers.
- */
+/** Stacks rows when its own width is narrow; explicit roles because `display: block` drops them in some browsers. */
 export function Table<T extends { id: string }>({ label, columns, rows }: { label: string; columns: Column<T>[]; rows: T[] }) {
   return (
     <div className="@container">

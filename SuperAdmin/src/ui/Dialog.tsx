@@ -9,7 +9,7 @@ import { fieldErrorsOf, useChange, type Change } from '@/api/queries';
 import { Button } from './Button';
 import { TextField } from './Field';
 
-/** Opens a dialog with its first render, and closes it before it leaves the page, so the focus goes back to where it was. */
+/** Opens on first render and closes before unmount, so the focus goes back to where it was. */
 export function useModal(ref: RefObject<HTMLDialogElement | null>) {
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -20,10 +20,7 @@ export function useModal(ref: RefObject<HTMLDialogElement | null>) {
 
 type DialogProps = { title: string; onClose: () => void; children: ReactNode; size?: 'sm' | 'lg' };
 
-/**
- * A native modal: the browser keeps the focus inside, closes it with Escape and
- * gives the focus back afterwards. It is open for as long as it is rendered.
- */
+/** A native modal: the browser traps focus, closes on Escape and restores focus. Open while rendered. */
 export function Dialog({ title, onClose, children, size = 'sm' }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();

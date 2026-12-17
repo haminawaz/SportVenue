@@ -6,7 +6,7 @@ export const localText = (column: SQLWrapper) => sql<string>`to_char(${column}, 
 /** An exact moment as the clock at the facility showed it. */
 export const momentText = (column: SQLWrapper, timezone: string) => sql<string>`to_char(${column} at time zone ${timezone}, 'YYYY-MM-DD"T"HH24:MI:SS')`;
 
-/** The moment a day begins at the facility. Comparing with this, instead of converting the column, lets an index help. */
+/** Compare the column with this rather than converting the column, so an index can help. */
 export const startOfDay = (date: string, timezone: string): SQL => sql`(${date}::date::timestamp at time zone ${timezone})`;
 
 /** Matches text anywhere in a column, in any case. The characters LIKE treats specially are matched as themselves. */

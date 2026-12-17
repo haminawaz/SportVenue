@@ -53,7 +53,7 @@ export const OWNER: Owner = {
 };
 export const pageOf = <T,>(items: T[], total = items.length): Page<T> => ({ items, total, nextCursor: null });
 
-/** Answers requests from a list such as { 'GET /plans': [...] }, and remembers what was asked. Anything else fails. */
+/** Answers requests from a list like { 'GET /plans': [...] } and records them; anything else fails. */
 export function fakeApi(answers: Record<string, Answer>) {
   const all: Record<string, Answer> = { 'GET /me': ME, 'GET /dashboard': DASHBOARD, ...answers };
   const calls: Call[] = [];

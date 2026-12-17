@@ -1,7 +1,4 @@
-/**
- * DEVELOPMENT MOCK SERVER. In-memory data, seeded deterministically.
- * Sample data only; resets when the app reloads.
- */
+/** Development mock server: deterministic in-memory sample data that resets on reload. */
 
 import { REGION } from '@/config/region';
 import { addDays, todayIn } from '@/lib/datetime';
@@ -189,8 +186,7 @@ function seed(): Db {
   const cancelReasons = ['Weather', 'Player unavailable', 'Rescheduled by customer', 'Double booking', 'Illness'];
   let seq = 1040;
 
-  // Twenty-seven weeks of history (back past the start of the last quarter) and
-  // twelve days ahead.
+  // About 27 weeks of history (past the start of the last quarter) and twelve days ahead.
   const HISTORY_DAYS = 190;
 
   /** How sought-after a court is at an hour on a weekday, at the club's current size. */
@@ -204,12 +200,7 @@ function seed(): Db {
     return p;
   };
 
-  // Each weekday's slots fill in a fixed order: sought-after ones first, with
-  // some chance in the order. A slot once taken stays taken in later weeks
-  // (regulars keep their slot), and the club gains one more regular slot per
-  // weekday each week over the last eight weeks, more slowly before that. So
-  // today, this week, month or quarter so far always beats the same stretch
-  // before it, by a believable margin, whichever day the demo runs.
+  // Taken slots stay taken and regulars grow, so each period so far beats the one before, whichever day the demo runs.
   type Slot = { court: Court; start: number; minutes: number; rank: number };
   const weekdays = ALL_DAYS.map((weekday) => {
     const open = minutesOf(facility.businessHours[weekday].open);
@@ -510,11 +501,7 @@ function seed(): Db {
   };
 }
 
-/**
- * A brand-new owner: facility profile and account only. No courts, bookings,
- * customers, payments, pricing, opportunities or notifications, so every
- * empty state in the app can be exercised.
- */
+/** A brand-new owner with no data, so every empty state can be exercised. */
 function emptyFacility(): FacilityData {
   const today = todayIn(TZ);
   return {
@@ -581,11 +568,7 @@ const FACILITY_KEYS = ['facility', 'courts', 'customers', 'bookings', 'payments'
 
 const seeded = seed();
 
-/**
- * The live view of the signed-in owner's data. Route handlers read and write
- * `db.<field>` as before; `activateOwner` points it at the right facility for
- * each request and `persistOwner` saves any reassigned fields back.
- */
+/** The signed-in owner's data; `activateOwner` selects it per request and `persistOwner` saves reassigned fields. */
 export const db: Db = seeded;
 
 const stores = new Map<string, FacilityData>([

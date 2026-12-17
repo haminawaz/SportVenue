@@ -7,12 +7,7 @@ import type { CalendarDate } from '@/lib/datetime';
 
 type Period = { startDate: CalendarDate; endDate: CalendarDate };
 
-/**
- * The facility report for a period, with every change measured against
- * `compare` (for example the same days last week; by default the period of the
- * same length before). `aheadUntil` also asks for the revenue already booked
- * for the days after the period up to that date.
- */
+/** Facility report compared with `compare` (default: the period before); `aheadUntil` adds booked future days. */
 export function useAnalytics(startDate: CalendarDate, endDate: CalendarDate, aheadUntil?: CalendarDate, compare?: Period) {
   return useQuery({
     queryKey: [...qk.analytics, startDate, endDate, aheadUntil ?? null, compare?.startDate ?? null, compare?.endDate ?? null],

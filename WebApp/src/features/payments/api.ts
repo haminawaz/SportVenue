@@ -11,11 +11,7 @@ export type RecordPaymentInput = { bookingId: string; amount: number; method: Pa
 
 const enc = encodeURIComponent;
 
-/**
- * Filters for the payments list. `from` and `to` are facility-local days,
- * inclusive, matched on the day a payment was received; with either set the
- * response also carries `totalAmount`, the sum over every matching payment.
- */
+/** `from`/`to` are inclusive facility-local days of receipt; with either set the response adds `totalAmount`. */
 export type PaymentFilters = { customerId?: string; bookingId?: string; from?: CalendarDate; to?: CalendarDate };
 
 export const paymentsService = {
@@ -48,7 +44,7 @@ export function useOutstanding(params: { sort?: OutstandingSort; customerId?: st
 }
 
 export function usePayment(id: string) {
-  return useQuery({ queryKey: [...qk.payments, 'detail', id], queryFn: () => paymentsService.get(id) });
+  return useQuery({ queryKey: [...qk.payments, 'detail', id], queryFn: () => paymentsService.get(id), staleTime: 15_000 });
 }
 
 export function useRecordPayment() {

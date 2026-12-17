@@ -27,7 +27,7 @@ function splitName(name: string) {
   return { firstName, lastName: rest.join(' ') };
 }
 
-/** Creates the facility, its defaults and its owner together, or none of them. Null when the email already has an account. */
+/** Facility, defaults and owner all or nothing; null when the email already has an account. */
 export async function createOwner(db: Database, input: RegisterInput) {
   try {
     return await inTransaction(db, async (tx) => {
@@ -52,11 +52,7 @@ export async function createOwner(db: Database, input: RegisterInput) {
 
 type NewSession = { userId: string; passwordHash: string; tokenHash: string; expiresAt: Date; replaces: string | undefined };
 
-/**
- * Opens a session, and removes the one this browser had and the user's expired
- * ones. False if the password changed since it was checked: without that, a
- * sign-in running alongside a password reset could outlive it.
- */
+/** False if the password changed since it was checked, so a sign-in racing a reset cannot outlive it. */
 export async function createSession(db: Database, { userId, passwordHash, tokenHash, expiresAt, replaces }: NewSession) {
   return inTransaction(db, async (tx) => {
     const [current] = await tx
@@ -128,11 +124,7 @@ async function redeemToken(tx: Transaction, purpose: UserTokenPurpose, tokenHash
 /** Keeps the first confirmation date if there is one. */
 const verifiedNow = sql`coalesce(${users.emailVerifiedAt}, now())`;
 
-/**
- * Sets the new password, uses up the link and signs the user out everywhere,
- * all or nothing. Opening the link also proves the inbox is theirs, so it
- * confirms the email. Null when the link can no longer be used.
- */
+/** All or nothing: sets the password, uses the link, ends every session and confirms the email. */
 export async function resetPassword(db: Database, tokenHash: string, passwordHash: string) {
   return inTransaction(db, async (tx) => {
     const userId = await redeemToken(tx, 'PASSWORD_RESET', tokenHash);
@@ -143,11 +135,7 @@ export async function resetPassword(db: Database, tokenHash: string, passwordHas
   });
 }
 
-/**
- * Confirms the email behind a link. If the owner asked for a new address, this
- * is the moment it replaces the old one. Null when the link can no longer be
- * used, or the new address has meanwhile become someone else's.
- */
+/** Also swaps in a requested new address; null if the link is spent or the address was taken meanwhile. */
 export async function verifyEmail(db: Database, tokenHash: string) {
   try {
     return await inTransaction(db, async (tx) => {
@@ -168,11 +156,7 @@ export async function verifyEmail(db: Database, tokenHash: string) {
   }
 }
 
-/**
- * Lets a signed-up owner in, and starts their trial: waiting for approval does
- * not use it up. Without an approved plan for new facilities they have none
- * until somebody gives them one. Null when this owner is not waiting.
- */
+/** The trial starts at approval, not sign-up; no approved plan for new facilities means no plan yet. */
 export async function activateOwner(tx: Transaction, id: string, actor: string) {
   const [user] = await tx
     .update(users)

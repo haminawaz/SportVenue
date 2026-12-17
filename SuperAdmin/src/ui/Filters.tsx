@@ -25,7 +25,7 @@ export function useFilters(): Filters {
   const pathname = usePathname();
   const here = params.toString();
 
-  // `own` is what the form itself wrote last. An address that is suddenly empty without that was cleared: by the button, or by the link in the menu.
+  // `own` is what the form last wrote; an address that empties without it was cleared by the button or the menu link.
   const [seen, setSeen] = useState({ here, own: here, version: 0 });
   if (seen.here !== here) setSeen({ here, own: here, version: here === '' && seen.own !== '' ? seen.version + 1 : seen.version });
 
@@ -50,10 +50,7 @@ export function useFilters(): Filters {
   };
 }
 
-/**
- * The filters in one row, with a way back to everything. The fields keep their
- * own value: the address follows a moment later, and would undo half a date.
- */
+/** Fields keep their own value: the address follows a moment later and would otherwise undo half a date. */
 export function FilterBar({ filters, search, children }: { filters: Filters; search: string; children?: ReactNode }) {
   return (
     <form key={filters.version} role="search" onSubmit={(event) => event.preventDefault()} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] items-end gap-3">

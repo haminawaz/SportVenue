@@ -32,13 +32,7 @@ function aheadLabel(amount: number, ahead: number | undefined, money: (n: number
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 const hourShort = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'a' : 'p'}`;
 
-/**
- * The facility report for the dashboard's selected period: headline numbers
- * against the period before, revenue over time and by court, peak hours,
- * court utilization, customers, outstanding payments and cancellations.
- * With `aheadUntil` (for "This week", its Sunday), the revenue chart runs on to
- * that day, showing what is already booked for the days still to come.
- */
+/** Facility report for the selected period; `aheadUntil` extends the revenue chart with what is already booked. */
 export function AnalyticsReport({ a, fetching, aheadUntil, comparison }: { a: Analytics; fetching: boolean; aheadUntil?: CalendarDate; comparison?: Comparison }) {
   const router = useAppRouter();
   const f = useFormat();

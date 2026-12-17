@@ -46,14 +46,7 @@ const centreOf = (el: Element): P => {
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
-/**
- * The SportVenue ball mascot keeping the signed-out forms company (see
- * mascotPose.ts for what it does). It reads only which field is focused, the
- * caret index and the form's error and busy states, never what is typed.
- * Drawing pauses off screen and in hidden tabs; under reduced motion it holds
- * still and only changes expression. Decorative: hidden from assistive tech.
- * Without canvas support it stays empty.
- */
+/** Decorative; reads only focus, caret index, error and busy state, never what is typed. Pauses off screen. */
 export function AuthMascot({ tone, watch, cheer, className }: AuthMascotProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

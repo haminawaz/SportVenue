@@ -10,11 +10,7 @@ import { account, fullName, planNow, requestedPlan } from './owners.ts';
 export const REQUEST_STATUSES = ['OPEN', 'ANSWERED'] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
-/**
- * What owners asked for under "Renew or change plan" in the web app. There is
- * one open request for each facility: asking again replaces it. The plan and
- * its dates are those of today, also for a request that was answered.
- */
+/** One open request per facility; plan and dates shown are today's, even for answered requests. */
 export async function listRequests(db: Database, { q, status }: { q?: string; status: RequestStatus }, page: PageRequest) {
   const open = status === 'OPEN';
   const where = and(open ? isNull(planRequests.handledAt) : isNotNull(planRequests.handledAt), q ? or(contains(fullName, q), contains(users.email, q), contains(facilities.name, q)) : undefined);

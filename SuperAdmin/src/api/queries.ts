@@ -48,7 +48,8 @@ const useRead = <T>(path: string, query: Query = {}, enabled = true) =>
 export const useDashboard = () => useRead<Dashboard>('/dashboard');
 export const useOwners = (query: Query) => useRead<Page<OwnerRow>>('/owners', query);
 export const useRenewalRequests = (query: Query) => useRead<Page<RenewalRequest>>('/renewal-requests', query);
-export const usePlans = () => useRead<Plan[]>('/plans');
+/** Only this panel changes plans, and every change refetches them, so four screens can share one answer for a minute. */
+export const usePlans = () => useQuery({ queryKey: ['/plans', {}], queryFn: ({ signal }) => request<Plan[]>('/plans', { signal }), placeholderData: keepPreviousData, staleTime: 60_000 });
 export const useRules = () => useRead<Rule[]>('/opportunity-rules');
 export const useAudit = (query: Query) => useRead<Page<AuditEntry>>('/audit', query);
 export const useHistory = (ownerId: string, query: Query) => useRead<Page<HistoryEntry>>(`/owners/${ownerId}/subscription/history`, query);
@@ -63,11 +64,7 @@ export type Change = {
   done: string;
 };
 
-/**
- * A change on the server. Afterwards everything on the screen is read again,
- * also after a refusal: that often means that something had changed already.
- * Messages about a field are for the form. Everything else is a toast.
- */
+/** Refetches everything after refusals too (data often changed); field errors go to the form, others to a toast. */
 export function useChange({ onDone, inline }: { onDone?: () => void; /** The form shows every error itself. */ inline?: boolean } = {}) {
   const client = useQueryClient();
   const toast = useToast();

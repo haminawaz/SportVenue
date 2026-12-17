@@ -3,7 +3,7 @@ import type { Tone } from '@/ui/Badge';
 
 type Label = { label: string; tone: Tone };
 
-/** The account, not the subscription. "Suspended" is what the database calls DISABLED: an approved account that is switched off, so inactive. */
+/** The account, not the subscription. "Suspended" is DISABLED: approved but switched off (inactive). */
 export const OWNER_STATUS: Record<OwnerStatus, Label> = {
   PENDING: { label: 'Waiting for approval', tone: 'warning' },
   ACTIVE: { label: 'Active', tone: 'positive' },

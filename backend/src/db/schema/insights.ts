@@ -18,10 +18,7 @@ export type RecommendedAction = {
   window?: { weekdays: number[]; startTime: string; endTime: string };
 };
 
-/**
- * When the daily check raises an opportunity: one row for each kind it knows.
- * Data, like `plans`, so that an admin can change it without a release.
- */
+/** One row per opportunity kind; data, like `plans`, so the panel can change it without a release. */
 export const opportunityRules = pgTable(
   'opportunity_rules',
   {

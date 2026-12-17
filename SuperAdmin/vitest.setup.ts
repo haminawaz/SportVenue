@@ -2,8 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import * as domMatchers from '@testing-library/jest-dom/matchers';
 import { useSyncExternalStore } from 'react';
 
-// With `globals: true`, this Vitest hands tests a global `expect` that is not
-// the one `@testing-library/jest-dom/vitest` extends, so extend it as well.
+// With `globals: true`, Vitest's global `expect` is not the one jest-dom extends, so extend it too.
 (globalThis as { expect?: { extend: (matchers: typeof domMatchers) => void } }).expect?.extend(domMatchers);
 
 // Far from UTC, so a day that is read in the wrong zone shows up.

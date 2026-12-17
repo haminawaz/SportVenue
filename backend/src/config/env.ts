@@ -1,10 +1,6 @@
 import { z } from 'zod';
 
-/**
- * The only place that reads environment variables. Every value is checked once
- * at startup, so a wrong setting stops the process with a clear message
- * instead of failing later. Messages name the variable, never its value.
- */
+/** The only place that reads env vars, checked at startup. Messages name the variable, never its value. */
 
 type Env = Record<string, string | undefined>;
 
@@ -21,11 +17,7 @@ const origin = z.string().transform((value, ctx) => {
   return z.NEVER;
 });
 
-/**
- * The reverse proxies whose X-Forwarded-For header is believed: their
- * addresses or ranges, separated by commas, or how many there are in front.
- * "true" would believe everyone, and let any client fake its address.
- */
+/** Trusted proxies (addresses, ranges or a hop count). Never "true": any client could fake its address. */
 const trustProxy = z
   .string()
   .refine((v) => v !== 'true', 'must list proxy addresses or ranges such as 10.0.0.0/8, or be the number of proxies')
@@ -101,7 +93,7 @@ export function readConfig(source: Env = process.env) {
     database: { url: env.DATABASE_URL, ssl: useSsl(env), poolMax: env.DATABASE_POOL_MAX },
     /** The web app's address: the only origin allowed to call the API, and where emailed links point. */
     webOrigin: env.WEB_ORIGIN,
-    /** The Super Admin panel: its address, the only origin allowed to call /api/admin. Without one, there is no admin API. */
+    /** The only origin allowed to call /api/admin; without one, there is no admin API. */
     admin: env.ADMIN_ORIGIN ? { origin: env.ADMIN_ORIGIN, sessionTtlMs: env.ADMIN_SESSION_TTL_HOURS * 60 * 60_000 } : null,
     trustProxy: env.TRUST_PROXY ?? false,
     sessionTtlMs: env.SESSION_TTL_DAYS * 24 * 60 * 60_000,

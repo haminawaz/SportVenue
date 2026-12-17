@@ -1,8 +1,4 @@
-/**
- * Dashboard response of the mock server (GET /api/owner/dashboard).
- * Money is in major units of `currency`. Timestamps without an offset are
- * facility-local wall time.
- */
+/** GET /api/owner/dashboard: money in major units of `currency`; timestamps without an offset are facility-local. */
 
 import type { CalendarDate } from '@/lib/datetime';
 

@@ -11,13 +11,7 @@ import { findFacility, findHours, type Hours } from '../facility/repository.ts';
 import type { Finding } from './repository.ts';
 import type { RuleKind, Rules, Settings } from './rules.ts';
 
-/**
- * Looks for patterns worth a second look, once a day for each facility. When
- * something counts as one is the business's decision, in the table
- * opportunity_rules; this file only knows how each is worked out. To work one
- * out differently, change its function. To add one, add a function to DETECTORS,
- * its settings to rules.ts, and a row to the table.
- */
+// Thresholds live in opportunity_rules; a new kind needs a DETECTORS entry, its settings in rules.ts and a row.
 
 const WORKDAYS = [1, 2, 3, 4, 5];
 

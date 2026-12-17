@@ -205,8 +205,7 @@ describe('payments', () => {
     const second = await book({}, slot('12:00', '13:00'));
     await jo.post('/api/payments', { bookingId: first.id, amount: 20, method: 'CASH' });
     await jo.post('/api/payments', { bookingId: second.id, amount: 30, method: 'CARD' });
-    // 11:30 PM on the 14th in Chicago is already the 15th in UTC.
-    // Payments never change, so the test has to switch off the trigger that says so.
+    // 11:30 PM on the 14th in Chicago is the 15th in UTC; payments are immutable, so lift the trigger briefly.
     await t.owner.query(`alter table payments disable trigger payments_permanent`);
     await t.owner.query(`update payments set received_at = timestamp '2026-11-14 23:30' at time zone 'America/Chicago' where amount = 20`);
     await t.owner.query('alter table payments enable trigger payments_permanent');

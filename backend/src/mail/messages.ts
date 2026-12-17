@@ -1,10 +1,6 @@
 import type { Message } from './mailer.ts';
 
-/**
- * Every email the server sends. Those sent to an address a visitor typed never
- * contain anything else they typed, such as a name: anyone can enter someone
- * else's address, and must not be able to send them words of their own.
- */
+// Mail to a typed-in address never echoes other visitor input, so nobody can send a stranger their own words.
 
 const message = (subject: string, ...paragraphs: string[]): Message => ({ subject, text: ['Hello,', ...paragraphs, 'SportVenue'].join('\n\n') });
 

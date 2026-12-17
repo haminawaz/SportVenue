@@ -21,16 +21,16 @@ export const accountService = {
 };
 
 export function usePreferences() {
-  return useQuery({ queryKey: qk.preferences, queryFn: accountService.preferences });
+  return useQuery({ queryKey: qk.preferences, queryFn: accountService.preferences, staleTime: 60_000 });
 }
 export function useSavePreferences() {
   return useAppMutation({ mutationFn: accountService.savePreferences, invalidate: [qk.preferences], errorTitle: "Couldn't save preferences" });
 }
 export function useSubscription() {
-  return useQuery({ queryKey: qk.billing, queryFn: accountService.subscription });
+  return useQuery({ queryKey: qk.billing, queryFn: accountService.subscription, staleTime: 60_000 });
 }
 export function usePlanOffers() {
-  return useQuery({ queryKey: [...qk.billing, 'plans'], queryFn: accountService.plans });
+  return useQuery({ queryKey: [...qk.billing, 'plans'], queryFn: accountService.plans, staleTime: 60_000 });
 }
 export function useRequestPlan() {
   return useAppMutation({ mutationFn: accountService.requestPlan, invalidate: [qk.billing], successMessage: 'Request sent', errorTitle: "Couldn't send your request", toastValidationErrors: true });

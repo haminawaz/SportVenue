@@ -1,10 +1,7 @@
 import { addDays, nowIn, todayIn, weekdayOf } from '../src/lib/localTime.ts';
 import { asOwner, COURT, CUSTOMER, startApp, type Harness, type OwnerApi } from './support/harness.ts';
 
-/**
- * The jobs that run by themselves. They go by the facility's clock, so these
- * tests move the facility to a zone where it is a suitable time right now.
- */
+// Jobs follow the facility's clock, so tests move the facility to a zone where now is a suitable time.
 
 const JO = 'jo@riverside.example';
 

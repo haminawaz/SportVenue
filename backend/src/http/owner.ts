@@ -4,10 +4,7 @@ import { z } from 'zod';
 import { authOf } from './authenticate.ts';
 import { notFound } from './errors.ts';
 
-/**
- * The signed-in owner, as every module needs them. Built only from the session:
- * `facilityId` decides whose data a query may touch, so it never comes from a request.
- */
+/** Built only from the session: `facilityId` scopes every query, so it never comes from a request. */
 export type Owner = {
   userId: string;
   /** Written next to what they do, for example in a booking's history. */

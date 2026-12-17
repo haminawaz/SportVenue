@@ -1,10 +1,4 @@
-/**
- * Facility-timezone date helpers.
- *
- * The dashboard shows the facility's day, not the phone's. A calendar date is
- * a "YYYY-MM-DD" string in the facility's zone. Arithmetic on calendar dates
- * runs in UTC so that DST on the phone can never shift a day.
- */
+/** Calendar dates are "YYYY-MM-DD" in the facility zone; arithmetic runs in UTC so DST never shifts a day. */
 
 import { REGION } from '@/config/region';
 
@@ -106,11 +100,7 @@ export function relativeDayLabel(date: CalendarDate, today: CalendarDate): strin
   return formatCalendarDate(date);
 }
 
-/**
- * Wall-clock reading of a backend timestamp at the facility.
- * - With an offset or Z: converted into the facility zone.
- * - Without an offset ("2026-09-29T20:00:00"): already facility-local, read as-is.
- */
+/** Timestamps with an offset convert to the facility zone; those without one are already facility-local. */
 export function facilityWallClock(iso: string, timeZone: string): WallClock {
   if (!OFFSET_PATTERN.test(iso)) {
     const match = NAIVE_PATTERN.exec(iso);

@@ -14,6 +14,10 @@ export function courtRoutes({ courts }: { courts: CourtService }) {
   router.post('/api/courts', async (req, res) => {
     res.status(201).json(await courts.create(ownerOf(req), parse(courtInput, req.body)));
   });
+  // Before /api/courts/:id, which would take "availability" for an id.
+  router.get('/api/courts/availability', async (req, res) => {
+    res.json(await courts.availabilityOfAll(ownerOf(req), parse(availabilityQuery, req.query).date));
+  });
   router.get('/api/courts/:id', async (req, res) => {
     res.json(await courts.get(ownerOf(req), idParam(req, 'Court')));
   });

@@ -1,9 +1,6 @@
 import { existsSync } from 'node:fs';
 
-/**
- * The test database, from .env.test or the environment. Tests empty its
- * tables, so anything not named "..._test" is refused.
- */
+/** Tests empty its tables, so any database not named "..._test" is refused. */
 export function testEnv() {
   if (existsSync('.env.test')) process.loadEnvFile('.env.test');
   const { DATABASE_URL: app, MIGRATION_DATABASE_URL: owner } = process.env;

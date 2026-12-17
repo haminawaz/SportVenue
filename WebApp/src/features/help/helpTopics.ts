@@ -1,9 +1,6 @@
 import { routes, type Href } from '@/navigation/routes';
 
-/**
- * The questions the help assistant answers. Every step names a real button,
- * tab or screen in this app; keep them in step when those labels change.
- */
+/** Every step names a real button, tab or screen; keep them in step when those labels change. */
 export type HelpTopic = {
   id: string;
   question: string;

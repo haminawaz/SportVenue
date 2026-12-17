@@ -92,10 +92,7 @@ export type Finding = {
   potentialRevenue: number;
 };
 
-/**
- * Saves a finding unless it is already there. Returns its id, or null. One the
- * owner dealt with can come back after `raiseAgainAfterDays`, one they dismissed never.
- */
+/** Id of the new finding or null; handled ones return after `raiseAgainAfterDays`, dismissed ones never. */
 export async function raise(db: Database, facilityId: string, finding: Finding, raiseAgainAfterDays: number) {
   const [known] = await db
     .select({ id: opportunities.id })

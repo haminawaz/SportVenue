@@ -15,10 +15,7 @@ export const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date());
 
-/**
- * A time on the facility's own clock, such as when a booking starts. It has no
- * zone on purpose: 8 PM stays 8 PM if the facility's time zone is corrected.
- */
+/** Facility wall-clock time, zoneless on purpose: 8 PM stays 8 PM if the time zone is corrected. */
 export const wallTime = (name: string) => timestamp(name, { mode: 'string', precision: 0 });
 
 /** An exact amount in the facility's currency, with two decimals. */

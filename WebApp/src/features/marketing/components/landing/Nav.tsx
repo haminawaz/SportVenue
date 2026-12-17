@@ -26,11 +26,7 @@ const MENU_ID = 'landing-menu';
 
 type NavProps = { links: LandingLinks };
 
-/**
- * Sticky header: brand, section links, log in and the one sign-up action.
- * Below 1024px the section links move into a menu (a focus-trapped drawer that
- * closes on Escape and hands focus back to the menu button).
- */
+/** Sticky header; below 1024px links move to a focus-trapped drawer that closes on Escape and returns focus. */
 export function Nav({ links }: NavProps) {
   const { scrollTo } = useLandingScroll();
   const [open, setOpen] = useState(false);

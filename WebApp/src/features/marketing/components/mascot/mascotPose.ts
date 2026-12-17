@@ -1,19 +1,4 @@
-/**
- * What the mascot does, as pure functions of time and what the form is doing.
- * No DOM here: AuthMascot reads the page into `MascotSignals`, steps the
- * smoothed values once per frame and draws `poseAt(...)`.
- *
- * - first: a greeting wave that always finishes; anything that happens during it is answered after
- * - idle: breathes, blinks, the headband tails flutter (something moves every second)
- * - text field: eyes follow the caret, a small nod on every keystroke
- * - password: both hands over the eyes; password shown: the right hand drops and one eye peeks
- * - submit button (hover or focus): a grin
- * - busy: looks up, hand to chin, thinking
- * - new error: a head-shake, then a worried face until the next keystroke
- * - success: a jump with both arms up, then happy
- * Reduced motion: no breathing, flutter, nods, shakes or jumps, and no blinking;
- * expressions and hand positions change at once.
- */
+/** The mascot's behaviour as pure functions of time and form signals; no DOM (AuthMascot feeds and draws it). */
 import { REST_L, REST_R, restPose, type MascotPose, type P } from './ballMascot';
 
 export type MascotFocus = 'none' | 'text' | 'password' | 'peek' | 'submit';
@@ -58,12 +43,7 @@ export function lookFor(dir: P | null): P {
   return [dir[0] * k, dir[1] * k];
 }
 
-/**
- * The greeting always plays to the end. While it runs the mascot answers
- * nothing; whatever happened meanwhile (a field focused, the button hovered,
- * typing, an error, even a success) is answered as soon as it ends. Under
- * reduced motion there is no greeting, so nothing waits.
- */
+/** The greeting always finishes; anything that happened during it is answered right after. */
 function afterGreeting(t: number, s: MascotSignals, reduced: boolean): MascotSignals {
   if (reduced) return s;
   if (t < WAVE_FOR) return quietSignals();

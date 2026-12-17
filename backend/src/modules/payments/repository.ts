@@ -54,7 +54,7 @@ export async function findPayments(db: Db, owner: Owner, filters: PaymentFilters
   return rows.map(omitNulls);
 }
 
-/** How many match, and how much money came in. A payment with credit brings none: that money was counted when it was first paid. */
+/** Payments with credit add no money: it was counted when first paid. */
 export async function totalPayments(db: Database, owner: Owner, filters: PaymentFilters) {
   const [row] = await db
     .select({ n: count(), amount: sql<string | null>`sum(${payments.amount}) filter (where ${payments.method} <> 'CREDIT')` })

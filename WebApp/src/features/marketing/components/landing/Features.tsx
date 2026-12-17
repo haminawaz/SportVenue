@@ -54,18 +54,7 @@ const SHOT_SIZES = '(min-width: 1200px) 824px, (min-width: 1024px) 66vw, 100vw';
 /** How long each point stays open before the tour moves on. */
 const SLIDE_MS = 5000;
 
-/**
- * Product tour. Desktop: the points run down the left with each job's
- * description, the screen sits on the right. Phones and tablets: a scrolling
- * tab row, the screen, then the description.
- *
- * Autoplay: every 5 seconds the next point opens. A line beside the active
- * point (under it on phones) fills from top to bottom as the time runs. Then
- * the screens swap like a vertical carousel: the old one slides up and out
- * while the new one rises in from the bottom. The timer is the CSS fill animation
- * itself, so it pauses while the tour is hovered, focused or off screen, and
- * restarts when a point is chosen by hand. Off under reduced motion.
- */
+/** Product tour; the CSS fill animation is the autoplay timer, so it pauses on hover, focus or off screen. */
 export function Features() {
   const reduced = useReducedMotion();
   const [active, setActive] = useState(0);
@@ -191,7 +180,7 @@ export function Features() {
 
         <div id="tour-panel" role="tabpanel" aria-labelledby={`tour-tab-${current.key}`} aria-live={paused ? 'polite' : 'off'} className="flex min-w-0 flex-col gap-5">
           <div className={cn(SHOT_FRAME, 'relative')}>
-            {/* The incoming screen stays in flow (it sets the frame's height); the outgoing one sits over it and leaves upwards. */}
+            {/* The incoming screen stays in flow to set the height; the outgoing one slides up over it. */}
             <div key={current.key} className={cn(leaving !== null && 'animate-shot-in')} onAnimationEnd={(e) => e.target === e.currentTarget && setLeaving(null)}>
               <ProductShot bare name={current.key} alt={current.alt} sizes={SHOT_SIZES} />
             </div>

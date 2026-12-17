@@ -3,10 +3,7 @@ import { z } from 'zod';
 import type { Database } from '../../db/client.ts';
 import { opportunityRules } from '../../db/schema/index.ts';
 
-/**
- * What each row in `opportunity_rules` can set. The rows are read for every
- * check, so a change applies from the next morning without a restart.
- */
+// Rows are read on every check, so a change applies from the next morning without a restart.
 
 const whole = (min: number, max: number) => {
   const message = `must be a whole number from ${min} to ${max}`;
@@ -50,7 +47,7 @@ export type Rules = { [Kind in RuleKind]?: Rule<Kind> };
 
 export const isRuleKind = (kind: string): kind is RuleKind => Object.hasOwn(SETTINGS, kind);
 
-/** Checks settings the way the daily check will read them. Problems are keyed by field, for example "periods.morning.to". */
+/** Validates as the daily check reads them; problems are keyed by field, e.g. "periods.morning.to". */
 export function checkSettings(kind: RuleKind, settings: unknown): { settings: Record<string, unknown>; problems: null } | { settings: null; problems: Record<string, string> } {
   const result = SETTINGS[kind].safeParse(settings);
   if (result.success) return { settings: result.data, problems: null };

@@ -24,16 +24,7 @@ const LAUNCHER = 60;
 const GAP = 20;
 const LIMIT_MESSAGE = 'Delete a chat you no longer need to start a new one.';
 
-/**
- * The help assistant in the signed-in app: the ball mascot in the bottom-right
- * corner, opening a conversation of prebuilt questions. Data questions run the
- * same API calls as the screens (asking for dates first where they need them);
- * how-to questions answer in steps that name the real buttons. The owner keeps
- * up to 10 chats (saved by the backend) and can reopen or delete them. It
- * floats above a form's save bar instead of covering it. Esc or the close
- * button closes it and puts focus back on the launcher; reduced motion drops
- * the animations and the typing pause.
- */
+/** Help assistant: prebuilt questions answered from live data, or as steps that name the real buttons. */
 export function HelpAssistant() {
   const { session } = useSession();
   const { scheme } = useTheme();
@@ -48,7 +39,7 @@ export function HelpAssistant() {
   const panel = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  /** Follow new messages to the bottom; off while the owner has scrolled up to read, back on at the bottom or when they ask. */
+  /** Follow new messages unless the owner has scrolled up to read; back on at the bottom or when they ask. */
   const stick = useRef(true);
   /** The next move to the bottom is a jump, not a glide (a chat just opened). */
   const jump = useRef(true);
@@ -83,12 +74,7 @@ export function HelpAssistant() {
     setOpen(true);
   };
 
-  /**
-   * Keep the newest message in view: whenever the conversation grows (a
-   * question, the typing dots, an answer, its figures arriving) it scrolls to
-   * the bottom, unless the owner has scrolled up to read; then it stays put
-   * until they scroll back down or ask something.
-   */
+  /** Scroll to the newest message as the log grows, unless the owner has scrolled up to read. */
   const follow = useCallback(() => {
     const el = log.current;
     if (!el || !stick.current) return;

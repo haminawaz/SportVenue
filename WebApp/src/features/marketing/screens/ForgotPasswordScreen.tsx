@@ -19,11 +19,7 @@ import { Notice } from '@/ui/States';
 import { useForgotPassword } from '../api';
 import { AuthLayout } from '../components/AuthLayout';
 
-/**
- * Step one of a password reset: the owner enters their email and we send a
- * link. The confirmation reads the same whether or not the email has an
- * account. Demo builds have no inbox, so they also offer the link directly.
- */
+/** Same confirmation whether or not the email has an account; demo builds also offer the link directly. */
 export function ForgotPasswordScreen() {
   const params = useSearchParams();
   const request = useForgotPassword();

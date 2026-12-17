@@ -21,7 +21,7 @@ export type CreateBookingInput = SlotInput & { customerId: string; discountId?: 
 /** `bookingId`: an existing booking that would move there. The server then uses its own discount. */
 export type QuoteInput = SlotInput & { discountId?: string; bookingId?: string };
 export type RefundInput = { amount: number; method: PaymentMethod; note?: string };
-/** `payment`: the facility keeps what was paid, has already given it back, or will give it back (or turn it into credit) later. */
+/** `payment`: keep what was paid, already given back, or give back (or turn into credit) later. */
 export type CancelInput = { reason: string; payment: 'KEEP' | 'REFUNDED' | 'DUE' };
 
 const enc = encodeURIComponent;

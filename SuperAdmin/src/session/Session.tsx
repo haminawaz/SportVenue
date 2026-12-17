@@ -44,10 +44,7 @@ export function useAdmin() {
   return admin;
 }
 
-/**
- * Shows the panel once the server has said who this is. This is for convenience
- * only: the pages hold no data, and the API answers nobody without a session.
- */
+/** Convenience only: the pages hold no data, and the API answers nobody without a session. */
 export function SignedIn({ children }: { children: ReactNode }) {
   const me = useMe();
   const router = useRouter();

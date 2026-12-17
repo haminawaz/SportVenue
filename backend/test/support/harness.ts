@@ -43,11 +43,7 @@ function parseCookie(header: string): Record<string, string> {
   return { name, value, ...Object.fromEntries(attributes.map(([key = '', v = '']) => [key.toLowerCase(), v])) };
 }
 
-/**
- * The real app on the real test database, as the restricted role the server
- * uses, answering real HTTP requests. Only the mail server is replaced:
- * messages land in `mails`.
- */
+/** The real app over HTTP, as the server's restricted role; only mail is faked, into `mails`. */
 export async function startApp(env: Record<string, string> = {}) {
   const urls = testEnv();
   const config = readConfig({ NODE_ENV: 'test', DATABASE_URL: urls.app, WEB_ORIGIN: ORIGIN, TRUST_PROXY: 'loopback', OPERATOR_EMAIL: OPERATOR, ...env });
@@ -126,11 +122,7 @@ export async function startApp(env: Record<string, string> = {}) {
     return rows[0] ?? null;
   }
 
-  /**
-   * What the Super Admin panel does, but found by email: approves an owner who
-   * is waiting and emails the link to choose a password. Null when nobody with
-   * this email is waiting.
-   */
+  /** Approves a waiting owner by email, as the panel does; null when nobody with this email is waiting. */
   async function approve(email: string, actor = 'Owner approval') {
     const found = await facilityOf(email);
     const user = found && (await inTransaction(db, (tx) => activateOwner(tx, found.id, actor)));
@@ -139,7 +131,7 @@ export async function startApp(env: Record<string, string> = {}) {
     return { emailConfirmed: user.emailVerifiedAt !== null, plan: user.terms && { name: user.terms.plan, trialEnds: user.terms.renewsOn } };
   }
 
-  /** Gives a facility a plan by its name, with the code the panel uses. A failed email fails the call, so a test sees it. */
+  /** Gives a plan by name, as the panel does; a failed email fails the call so a test sees it. */
   async function assign(email: string, planName: string, as: 'TRIALING' | 'ACTIVE', actor: string) {
     const found = await facilityOf(email);
     if (!found) return null;
@@ -186,7 +178,7 @@ export async function startApp(env: Record<string, string> = {}) {
     auth,
     billing,
     jobs,
-    /** The routes for owners and visitors, and those of the Super Admin panel, which are mounted under /api/admin and so have their own short paths. */
+    /** Owner and visitor routes, plus admin routes, whose paths are relative to /api/admin. */
     routes: layers.filter((l) => l.slash !== false).flatMap((l) => listRoutes([l])),
     adminRoutes: layers.filter((l) => l.slash === false).flatMap((l) => listRoutes([l])),
     owner,
@@ -228,10 +220,7 @@ export async function startApp(env: Record<string, string> = {}) {
 
 export type Harness = Awaited<ReturnType<typeof startApp>>;
 
-/**
- * A booking's money that its records do not explain, in any booking, and credit
- * that does not add up. Always empty, whatever happened.
- */
+/** Booking money or credit the records do not explain; must always be empty. */
 export async function unexplainedMoney(t: Harness) {
   const { rows } = await t.owner.query<{ problem: string }>(`
     select 'booking ' || b.reference as problem from bookings b
@@ -267,7 +256,7 @@ export const newOwner = (email: string) => ({
   currency: 'USD',
 });
 
-/** Everything from signing up to a password, the way it happens for real: sign up, confirm, be approved, set a password. */
+/** The real flow: sign up, confirm, be approved, set a password. */
 export async function createVerifiedOwner(t: Harness, email: string) {
   const expectStatus = (response: { status: number; body: string }, status: number) => {
     if (response.status !== status) throw new Error(`Expected ${status}, got ${response.status}: ${response.body}`);
@@ -328,7 +317,7 @@ export const fromPanel = (t: Harness, cookie?: string) => (method: string, path:
 
 export const seedAdmin = (input: Partial<typeof ADMIN & { resetPassword: boolean }> = {}) => seedSuperAdmin({ url: testEnv().owner, ssl: false, ...ADMIN, ...input });
 
-/** The Super Admin, seeded and signed in. The app has to be started with ADMIN_ORIGIN. Each call checks the status and returns the answer. */
+/** Seeded and signed in; needs the app started with ADMIN_ORIGIN. Each call checks the status. */
 export async function asAdmin(t: Harness) {
   await seedAdmin();
   const response = await fromPanel(t)('POST', '/auth/sign-in', ADMIN);

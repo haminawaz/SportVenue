@@ -1,22 +1,4 @@
-/**
- * SportVenue design tokens (v4, "stone and ink").
- *
- * Visual language: a warm stone canvas, ink-black primary actions, soft
- * oversized radii and one court-green signal colour. Editorial and calm on the
- * marketing page, readable and spacious in the app.
- *
- * The colour values live as CSS variables in app/globals.css (light and dark
- * under :root[data-theme]); Tailwind exposes them as bg-surface, text-accent,
- * and so on. `colors` below gives the same tokens as var() references for the
- * few places that need a colour in an inline style.
- *
- * Shapes, as in globals.css:
- *   status tags                -> rounded-badge (6)
- *   buttons, inputs            -> rounded-control (10)
- *   cards, list groups         -> rounded-card (14)
- *   hero panels, sheets        -> rounded-hero (22)
- *   chips, nav, icon buttons   -> rounded-full (pill / circle)
- */
+/** Colour values live as CSS variables in app/globals.css; `colors` gives var() references for inline styles. */
 
 const TOKENS = [
   'background',

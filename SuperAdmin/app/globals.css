@@ -1,9 +1,6 @@
 @import "tailwindcss";
 
-/*
- * The SportVenue "stone and ink" tokens, as in WebApp/app/globals.css, in light
- * only. The dark sidebar is what tells this panel apart from the owners' app.
- */
+/* "Stone and ink" tokens from WebApp/app/globals.css, light only; the dark sidebar sets this panel apart. */
 :root {
   color-scheme: light;
   --background: #f3f1ee;

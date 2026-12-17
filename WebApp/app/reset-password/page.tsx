@@ -9,11 +9,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/**
- * Opened from the emailed link. Lives outside the signed-out group on purpose:
- * an owner who is still signed in on this browser can use the link too (the
- * reset signs every session out, this one included).
- */
+/** Outside the signed-out group so a signed-in owner can use the emailed link too; the reset ends every session. */
 export default function Page() {
   return (
     <Suspense fallback={null}>

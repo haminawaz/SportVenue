@@ -11,10 +11,7 @@ type BrandMarkProps = {
   onInk?: boolean;
 };
 
-/**
- * SportVenue logo: the app icon image (public/brand/mark.png, the same artwork
- * as the favicon and app icon) beside the wordmark.
- */
+/** Logo: the app icon image (public/brand/mark.png) beside the wordmark. */
 export function BrandMark({ size = 36, withName = true, onInk }: BrandMarkProps) {
   const { scheme } = useTheme();
   const raised = onInk || scheme === 'dark';
