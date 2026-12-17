@@ -1,6 +1,6 @@
 # SportVenue Super Admin
 
-The panel for whoever runs SportVenue: approve owners, manage their subscriptions, set plans and opportunity rules, and see what was changed.
+The panel for whoever runs SportVenue: approve owners, manage their subscriptions, answer their renewal requests, set plans and opportunity rules, and see what was changed.
 
 It is a separate Next.js app with its own sign-in. It uses the same backend and database as the owners' app in `../WebApp`, through `/api/admin`. Nothing here links to or from that app.
 
@@ -66,12 +66,22 @@ Everything in these files can be read in the browser. **Never put a password or 
 | `/owners`, `/owners/:id` | Find an owner. See their account, facility and subscription. Suspend or reactivate them |
 | `/approvals` | Approve or reject who signed up |
 | `/subscriptions`, `/subscriptions/:id` | Who has which plan and until when. Give, change, renew or cancel one, and see its history. The id is the owner's |
+| `/renewal-requests` | Owners who asked to renew, or for another plan, and whether they have an answer. "Review" opens the subscription, where renewing or changing the plan answers the request |
 | `/plans` | Create, edit, approve, activate and deactivate plans, and choose the one for new owners |
 | `/opportunity-settings` | When opportunities are suggested to owners |
 | `/audit-log` | Everything that was changed here |
 | `/account` | The password |
 
 The panel never shows customers, bookings or payments of a facility. The backend does not send them.
+
+### Answer a renewal request
+
+1. Open Renewal Requests. The number in the menu says how many are waiting.
+2. Choose "Review". The page shows what the owner asked for, and the terms that were agreed. If the plan costs something else today, it says that too.
+3. Check that the payment has arrived. Nothing is charged here.
+4. Choose "Renew" to go on with the agreed terms, or "Change plan" to give a plan with the terms it has today.
+
+The owner is told in the app and by email, and the request moves to "Answered". If the owner asks for something else while you are looking, your answer is refused: reload the page and check again. A request cannot be declined.
 
 ## Code
 

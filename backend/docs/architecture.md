@@ -51,7 +51,7 @@ backend/
     lib/                   tokens, rate limits, background tasks, local time, money
     mail/                  mail transport and the message texts
     cli/                   commands: seedAdmin, activateOwner, assignPlan, renewPlan
-    modules/admin/         the Super Admin's part, under /api/admin: own session, owners, plans, rules, audit log
+    modules/admin/         the Super Admin's part, under /api/admin: own session, owners, terms, renewal requests, plans, rules, audit log
     modules/auth/          accounts, sessions, emailed links, the owner's profile
     modules/facility/      profile, booking settings, opening hours
     modules/courts/        courts and their day in slots
@@ -126,7 +126,7 @@ plans, opportunity_rules, billing_changes, leads, rate_limits (standalone)
 | `booking_adjustments` | Why a booking's money is not simply "paid" | See [Refunds and price changes](#refunds-and-price-changes) |
 | `customer_credits`, `credit_uses` | Refunds a customer kept as credit, and which payments used them | See [Customer credit](#customer-credit) |
 | `billing_changes` | Every change to a plan or to a facility's terms, with who made it | Written by a trigger. No foreign keys: it outlives what it describes |
-| `plan_requests` | Owners who ask to renew or change plan | One open request for each facility |
+| `plan_requests` | Owners who ask to renew or change plan | One open request for each facility. `handled_at` says when it was answered. See [Renewal requests](#renewal-requests) |
 | `pricing_rules`, `discounts`, `pricing_history` | Special rates, discounts, and every change to a price | History keeps names, not references, so it outlives what it describes |
 | `opportunities` | What the daily check found, and what became of it | One open row for each subject |
 | `notifications`, `notification_preferences` | The owner's list, and the switches in Settings | `once_key` stops the same news from appearing twice |
@@ -254,7 +254,7 @@ How a kind is worked out is one function in `detect.ts`. To work it out differen
 | Given a plan, in the panel or with `plan:assign` | That facility gets the plan's terms as they are now, and an email and a notification that say what they are |
 | Cancelled in the panel | Everything works until `renews_on`, then it ends without days of grace. What was agreed stays, so it can be renewed later. The owner gets an email and a notification |
 | The owner is suspended or reactivated | None. Dates keep running |
-| The owner asks to renew or for another plan | None. The request is saved and emailed to `OPERATOR_EMAIL` |
+| The owner asks to renew or for another plan | None. The request is saved, emailed to `OPERATOR_EMAIL` and listed in the panel. See [Renewal requests](#renewal-requests) |
 
 Rows in `subscriptions` without `terms_fixed_at` are left from before this rule. They were copies of the unapproved demo plan, and count as no plan.
 
@@ -509,6 +509,23 @@ PENDING ── approve ──> ACTIVE ── suspend ──> DISABLED ── rea
 The rules are in `modules/billing`, for the panel and the commands alike. The panel adds two things in the same transaction: an entry in the audit log, and a check that the terms are still the ones that were on the screen (`version`). Without that check, two clicks on "Renew" would add two periods.
 
 If the email to the owner cannot be sent, the decision stands and the answer says `emailSent: false`, so that somebody can tell them.
+
+### Renewal requests
+
+```text
+owner: "Ask to renew", or asks for another plan ──> open ── renewed, or given a plan ──> answered
+                                                     │  ▲
+                                                     └──┘ asks again: replaces the open request
+```
+
+An owner asks under "Renew or change plan" in the web app. That saves a row in `plan_requests` and changes nothing else. The panel lists the requests under Renewal Requests, with who waits the longest first.
+
+- **Renewing or giving a plan is the answer.** It closes the request in the same transaction, in the panel and with `plan:renew` and `plan:assign` alike. Cancelling a subscription does not close one.
+- **Asking for the plan they have is a request to renew.** The web app sends the id of that plan while it is on offer, and none once it is not. `requestedPlan` in `modules/admin/owners.ts` treats both the same.
+- **A request is answered once, and never unseen.** The panel sends back when the request on the screen was made (`requestedAt`), next to the `version` of the terms. If the owner has asked again since, the answer is refused and the new request stays open. The row is locked meanwhile, so a request that comes in at that very moment is not lost either.
+- **The entry in the audit log names the request**: the plan that was asked for, by whom and when. The commands do not write to that log.
+- The web app shows what a plan costs today, also next to "Ask to renew", while renewing keeps the agreed terms. The panel says so when the two differ. Giving the plan again, with "Change plan", applies today's terms.
+- For an answered request, the list shows the plan the facility has today, not the one it had then. The history of the subscription has that.
 
 ### Audit log
 

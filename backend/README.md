@@ -225,7 +225,7 @@ Every one of these works on the signed-in owner's own facility. An id that belon
 | `GET /api/billing/subscription` | The facility's terms, whether they have `ended`, courts used and invoices | |
 | `GET /api/billing/plans` | Approved plans that are on offer | |
 | `GET /api/export` | Everything the facility has, as a ZIP of CSV files. At most 10 an hour | |
-| `POST /api/billing/requests` | Asks to renew (no `planId`) or for another plan. Changes nothing by itself | |
+| `POST /api/billing/requests` | Asks to renew (no `planId`, or that of the plan the facility has) or for another plan. Asking again replaces the open request. Changes nothing by itself: the Super Admin answers it | |
 | `GET`, `POST /api/help/chats`, `GET`, `DELETE /api/help/chats/:id`, `POST /api/help/chats/:id/messages` | The help assistant's history, at most 10 chats for each owner | `409` `HELP_CHAT_LIMIT` |
 
 ### Only for the Super Admin
@@ -245,9 +245,10 @@ All of these are under `/api/admin`, which has its own cookie. An owner's sessio
 | `POST /owners/:id/reject` | Says no to somebody who waits, by email. Optional `reason`, for the audit log only | `409` `OWNER_STATUS` |
 | `POST /owners/:id/suspend`, `/reactivate` | Locks an approved owner out, or lets them in again. Data and terms stay as they are | `409` `OWNER_STATUS` |
 | `GET /owners/:id/subscription/history` | Every change of the terms, in pages | |
-| `POST /owners/:id/subscription/assign` | `planId`, `as` (`ACTIVE` or `TRIALING`), `version` | `409` `CHANGED`, `PLAN_NOT_OFFERED`, `OWNER_STATUS` |
-| `POST /owners/:id/subscription/renew` | `version` | `409` `CHANGED`, `NO_PLAN`, `OWNER_STATUS` |
+| `POST /owners/:id/subscription/assign` | `planId`, `as` (`ACTIVE` or `TRIALING`), `version`, `requestedAt`. Also answers the open request | `409` `CHANGED`, `PLAN_NOT_OFFERED`, `OWNER_STATUS` |
+| `POST /owners/:id/subscription/renew` | `version`, `requestedAt`. Also answers the open request | `409` `CHANGED`, `NO_PLAN`, `OWNER_STATUS` |
 | `POST /owners/:id/subscription/cancel` | `version`, optional `reason` | `409` `CHANGED`, `NOTHING_TO_CANCEL`, `OWNER_STATUS` |
+| `GET /renewal-requests?q=&status=` | What owners asked for, in pages: the owner, the facility, its plan and dates today, the plan that was asked for, and when. `status` is `OPEN` (the default, longest waiting first) or `ANSWERED` (latest first) | |
 | `GET`, `POST /plans`, `PUT /plans/:id` | Plans. One that is made here is approved. Editing does not approve one | |
 | `POST /plans/:id/approve`, `/activate`, `/deactivate` | | `409` |
 | `PUT /plans/for-new-owners` | `planId`, or `null` for none | `409` `PLAN_NOT_OFFERED` |
@@ -255,6 +256,8 @@ All of these are under `/api/admin`, which has its own cookie. An owner's sessio
 | `GET /audit?q=&action=&targetId=&from=&to=` | The audit log, in pages. There is nothing to change or delete an entry | |
 
 `version` is `subscription.version` from `GET /owners/:id`, or `null` without a plan. It says which terms were on the screen, so a second click cannot renew twice.
+
+`requestedAt` is `request.at` from the same answer, or `null` without an open request. It says which request was on the screen. If the owner has asked for something else since, the answer is `409` `CHANGED`, and their request stays open. See [Renewal requests](docs/architecture.md#renewal-requests).
 
 Lists in pages answer `{ items, nextCursor, total }`. Pass `nextCursor` back as `cursor` for the next page. `limit` is at most 100.
 
