@@ -4,7 +4,7 @@ import { ApiError } from './client';
 
 const MAX_RETRIES = 2;
 
-export function shouldRetry(failureCount: number, error: unknown) {
+function shouldRetry(failureCount: number, error: unknown) {
   if (failureCount >= MAX_RETRIES) return false;
   if (error instanceof ApiError) {
     // Client errors will not fix themselves, except rate limiting.

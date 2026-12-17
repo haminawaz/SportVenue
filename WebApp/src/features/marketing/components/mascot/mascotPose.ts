@@ -64,7 +64,7 @@ export function lookFor(dir: P | null): P {
  * typing, an error, even a success) is answered as soon as it ends. Under
  * reduced motion there is no greeting, so nothing waits.
  */
-export function afterGreeting(t: number, s: MascotSignals, reduced: boolean): MascotSignals {
+function afterGreeting(t: number, s: MascotSignals, reduced: boolean): MascotSignals {
   if (reduced) return s;
   if (t < WAVE_FOR) return quietSignals();
   // a one-shot that fell inside the greeting plays right after it (an error only if no keystroke has answered it yet)
@@ -74,7 +74,7 @@ export function afterGreeting(t: number, s: MascotSignals, reduced: boolean): Ma
 }
 
 /** The right hand `u` seconds into a greeting wave: up, a few waves, back down by WAVE_FOR. */
-export function waveHand(u: number): P {
+function waveHand(u: number): P {
   if (u <= 0 || u >= WAVE_FOR) return [...REST_R];
   const w = Math.sin((Math.PI * u) / WAVE_FOR) ** 0.6;
   const swing = 0.35 * Math.sin(u * 9);

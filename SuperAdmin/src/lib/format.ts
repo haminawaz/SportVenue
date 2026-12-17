@@ -18,7 +18,7 @@ export const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString(LOCALE)} ${n === 1 ? one : many}`;
 
-export function formatMoney(amount: number, currency: string) {
+function formatMoney(amount: number, currency: string) {
   return new Intl.NumberFormat(LOCALE, { style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(amount) ? 0 : undefined }).format(amount);
 }
 

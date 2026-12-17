@@ -1,6 +1,6 @@
 import { passwordProblem } from '../auth/password.ts';
 
-export const ADMIN_PASSWORD_MIN_LENGTH = 12;
+const ADMIN_PASSWORD_MIN_LENGTH = 12;
 
 /** The rules for owners, and longer: this one account can change every other. */
 export function adminPasswordProblem(password: string, email: string): string | undefined {

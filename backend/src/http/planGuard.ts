@@ -24,7 +24,6 @@ const ALWAYS_ALLOWED = [
   // People can ask a facility to correct or delete what it keeps about them.
   `(PATCH|DELETE) /api/customers/${ID}`,
   `DELETE /api/customers/${ID}/notes/${ID}`,
-  // Help
   'POST /api/help/chats',
   `POST /api/help/chats/${ID}/messages`,
   `DELETE /api/help/chats/${ID}`,

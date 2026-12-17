@@ -81,7 +81,7 @@ export function PageHeader({ title, description, breadcrumbs, meta, actions, lea
   );
 }
 
-export function Breadcrumbs({ items }: { items: Crumb[] }) {
+function Breadcrumbs({ items }: { items: Crumb[] }) {
   return (
     <nav aria-label="Breadcrumb">
       <ol className="flex flex-wrap items-center gap-1 text-text-muted">

@@ -47,7 +47,7 @@ export function notePush() {
   writeDepth(readDepth() + 1);
 }
 
-export function canGoBack() {
+function canGoBack() {
   return typeof window !== 'undefined' && readDepth() > 0;
 }
 

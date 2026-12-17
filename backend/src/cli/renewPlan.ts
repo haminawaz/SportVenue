@@ -7,7 +7,7 @@ import { formatPrice } from '../modules/billing/service.ts';
 
 /**
  * Renews a facility's plan on the terms it already has, once its payment has
- * arrived, until there is an admin screen for it:
+ * arrived, as the Super Admin panel does:
  *   npm run plan:renew -- owner@example.com "Your name"
  * Also turns a trial into the paid plan. The name is written down with the change.
  */

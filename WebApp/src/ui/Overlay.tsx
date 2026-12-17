@@ -20,7 +20,7 @@ function lockScroll() {
 const noopSubscribe = () => () => {};
 
 /** True once mounted in the browser (portals need document.body). */
-export function useIsClient() {
+function useIsClient() {
   return useSyncExternalStore(
     noopSubscribe,
     () => true,

@@ -69,7 +69,7 @@ const NO_SUCH_ID = '00000000-0000-0000-0000-000000000000';
 /** An id to filter by. Anything that cannot be an id simply matches nothing. */
 export const filterId = z.uuid().catch(NO_SUCH_ID).optional();
 
-export function isTimeZone(value: string) {
+function isTimeZone(value: string) {
   try {
     new Intl.DateTimeFormat('en', { timeZone: value });
     return true;

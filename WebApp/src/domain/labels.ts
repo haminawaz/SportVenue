@@ -71,7 +71,7 @@ export const OPPORTUNITY_STATUS: Record<OpportunityStatus, Meta> = {
   DISMISSED: { label: 'Dismissed', tone: 'neutral' },
 };
 
-export const OPPORTUNITY_TYPE: Record<OpportunityType, { label: string; icon: ComponentType<IconProps> }> = {
+const OPPORTUNITY_TYPE: Record<OpportunityType, { label: string; icon: ComponentType<IconProps> }> = {
   LOW_UTILIZATION: { label: 'Low demand', icon: ChartLineDown },
   OUTSTANDING_PAYMENT: { label: 'Unpaid balance', icon: Wallet },
   CANCELLATION_RISK: { label: 'Cancellation risk', icon: CalendarX },

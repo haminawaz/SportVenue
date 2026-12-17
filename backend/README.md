@@ -34,6 +34,8 @@ You need Node.js 22.12 or newer and PostgreSQL. It was tested with PostgreSQL 17
    npm run dev
    ```
 
+   The first run creates the whole schema from the one migration in `drizzle/`. It adds no plan and no other sample data, apart from the opportunity rules the daily check needs.
+
    `http://localhost:4000/health` answers `{"status":"ok"}` when the server and the database work.
 
 5. Start the web app: `npm install` and `npm run dev` in `WebApp`. In development it already points at `http://localhost:4000`.
@@ -80,7 +82,7 @@ Every owner needs this approval. Their request is saved in `facilities` (`signup
 
 ### Plans and opportunity rules
 
-The plan for new facilities and the limits for opportunities are in the tables `plans` and `opportunity_rules`. **They start with values from the demo, marked `approved = false`.** Until a plan is approved, new facilities get none: they have no limits and no trial that ends. Decide on them before launch, in the panel under Plans and Opportunity Settings. [Business settings](docs/architecture.md#business-settings) has the rules.
+The plan for new facilities and the limits for opportunities are in the tables `plans` and `opportunity_rules`. **A new database has no plan**: the Super Admin creates the first one in the panel and chooses it for new owners. Until then, new facilities get none: they have no limits and no trial that ends. The opportunity rules start with sample values, marked `approved = false`. Decide on them before launch, in the panel under Plans and Opportunity Settings. [Business settings](docs/architecture.md#business-settings) has the rules.
 
 ## Commands
 
@@ -113,7 +115,24 @@ The panel does what the `owner` and `plan` commands do, and more. They stay for 
 
 Never edit a migration that has been applied anywhere. Write a new one.
 
-`0002_booking_overlap_and_defaults.sql` was written by hand, because Drizzle cannot generate an exclusion constraint. The triggers at the end of `0008_super_admin.sql` are written by hand too. For a change like that, run `npm run db:generate -- --custom --name what_changed` and write the SQL yourself.
+`0000_initial_schema.sql` creates everything. Its first part is generated from `src/db/schema/`. The part after "Written by hand" is what Drizzle cannot generate: the rule against double bookings, the triggers that keep money and decisions permanent, and the opportunity rules. For a change like that, run `npm run db:generate -- --custom --name what_changed` and write the SQL yourself.
+
+### Upgrade a development database
+
+Before the first release, the nine development migrations (`0000_init` to `0008_super_admin`) were merged into `0000_initial_schema.sql`. Nothing in a database has to change for that:
+
+- **A database that had all nine** counts as up to date: the new migration carries the time of the last old one, which is what Drizzle compares. `npm run db:migrate` applies nothing, and keeps every row.
+- **A database that stopped before `0008`** is refused with a message, and nothing changes. Bring it up to date with the old migrations first, from the commit before they were merged, then come back:
+
+  ```bash
+  git worktree add ../sportvenue-old 24a1465
+  cd ../sportvenue-old/backend && npm ci && npm run db:migrate
+  cd - && git worktree remove ../sportvenue-old
+  ```
+
+  It needs the same `.env`. Or create a new, empty database instead.
+
+To see which case a database is in, compare `select max(created_at) from drizzle.__drizzle_migrations` with `1797406387269`, the time of the last old migration.
 
 ### If a migration goes wrong
 

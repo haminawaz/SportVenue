@@ -38,7 +38,7 @@ function rateAt(court: PricedCourt, rates: Rate[], weekday: number, minute: numb
   return matches.find((r) => r.courtId === court.id) ?? matches[0];
 }
 
-export function discountApplies(d: DiscountTerms, courtId: string, startAt: string): boolean {
+function discountApplies(d: DiscountTerms, courtId: string, startAt: string): boolean {
   const date = dateOf(startAt);
   const minute = minutesOf(clockOf(startAt));
   if (!d.active) return false;

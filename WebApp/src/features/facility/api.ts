@@ -8,7 +8,7 @@ import { useAuth } from '@/session/SessionProvider';
 
 export type FacilityPatch = Partial<Omit<Facility, 'id' | 'businessHours' | 'settings'>> & { settings?: Partial<FacilitySettings> };
 
-export const facilityService = {
+const facilityService = {
   get: () => apiRequest<Facility>('/api/facility'),
   update: (input: FacilityPatch) => apiRequest<Facility>('/api/facility', { method: 'PATCH', body: input }),
   updateHours: (businessHours: BusinessHoursDay[]) => apiRequest<Facility>('/api/facility/hours', { method: 'PUT', body: { businessHours } }),

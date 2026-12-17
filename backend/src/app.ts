@@ -33,7 +33,9 @@ import { facilityRoutes } from './modules/facility/routes.ts';
 import { createFacilityService } from './modules/facility/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 import { helpRoutes } from './modules/help/routes.ts';
+import { createHelpService } from './modules/help/service.ts';
 import { leadRoutes } from './modules/leads/routes.ts';
+import { createLeadService } from './modules/leads/service.ts';
 import { notificationRoutes } from './modules/notifications/routes.ts';
 import { createNotificationService } from './modules/notifications/service.ts';
 import { opportunityRoutes } from './modules/opportunities/routes.ts';
@@ -96,7 +98,7 @@ export async function buildApp({ config, db, mailer, logStream }: Options) {
   // Open to visitors. Think twice before adding a line here.
   app.use(healthRoutes({ db }));
   app.use(publicAuthRoutes({ auth, cookie }));
-  app.use(leadRoutes({ config, db, mailer, limits, background }));
+  app.use(leadRoutes({ leads: createLeadService({ config, db, mailer, limits, background }) }));
 
   // Closed by default: everything below this line needs a session. New modules go here.
   app.use(requireSession({ cookie, resolveSession: auth.resolveSession }));
@@ -115,7 +117,7 @@ export async function buildApp({ config, db, mailer, logStream }: Options) {
   app.use(opportunityRoutes({ opportunities: createOpportunityService({ db }) }));
   app.use(notificationRoutes({ notifications }));
   app.use(billingRoutes({ billing }));
-  app.use(helpRoutes({ db }));
+  app.use(helpRoutes({ help: createHelpService({ db }) }));
   app.use(exportRoutes({ db, limits, log }));
 
   app.use(handleNotFound);

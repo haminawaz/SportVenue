@@ -105,7 +105,7 @@ export function createPlansAdmin({ db }: { db: Database }) {
         return input;
       }),
 
-    /** For the plan that came with the demo: says that its values are real ones. */
+    /** For a placeholder, such as the demo plan of an older database: says that its values are real ones. */
     approve: (admin: Admin, id: string) =>
       change(admin, id, 'PLAN_APPROVED', (plan) => {
         if (plan.approved) throw conflict('This plan is approved already.');

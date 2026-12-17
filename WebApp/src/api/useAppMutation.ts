@@ -11,7 +11,6 @@ type Options<TVars, TData> = {
   invalidate?: readonly QueryKey[];
   /** Toast text once the server confirms. */
   successMessage?: string | ((data: TData, vars: TVars) => string);
-  /** Title for the error toast. */
   errorTitle?: string;
   /** 422 field errors are usually shown inline by the form, so skip the toast. */
   toastValidationErrors?: boolean;

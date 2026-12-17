@@ -54,7 +54,7 @@ export function FieldShell({ label, helper, error, children, optional, htmlFor, 
 }
 
 /** Shared look for text-like controls. */
-export const controlClass = (error?: string) =>
+const controlClass = (error?: string) =>
   cn(
     'flex min-h-10 w-full items-center gap-2 rounded-control border bg-surface px-3 transition-[border-color,box-shadow]',
     'focus-within:border-text focus-within:ring-3 focus-within:ring-text/10',

@@ -40,7 +40,6 @@ const REVEAL_AT = 0.88;
 type SectionProps = {
   id?: SectionId;
   children: ReactNode;
-  /** Inner column classes. */
   className?: string;
   /** Outer band classes (backgrounds and borders that run edge to edge). */
   bandClassName?: string;

@@ -1,5 +1,5 @@
 /**
- * Dashboard response contract (proposal, see docs/facility-dashboard-api.md).
+ * Dashboard response of the mock server (GET /api/owner/dashboard).
  * Money is in major units of `currency`. Timestamps without an offset are
  * facility-local wall time.
  */

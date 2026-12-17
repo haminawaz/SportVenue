@@ -79,7 +79,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function Loading({ rows = 4 }: { rows?: number }) {
+function Loading({ rows = 4 }: { rows?: number }) {
   return (
     <div role="status" className="flex flex-col gap-3">
       <span className="sr-only">Loading</span>

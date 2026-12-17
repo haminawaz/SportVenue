@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 /** Where the main navigation sits on desktop: a sidebar on the left, or a bar across the top. */
 export type NavLayout = 'side' | 'top';
 
-export const NAV_LAYOUT_KEY = 'sportvenue.navLayout';
+const NAV_LAYOUT_KEY = 'sportvenue.navLayout';
 
 const listeners = new Set<() => void>();
 let current: NavLayout | null = null;

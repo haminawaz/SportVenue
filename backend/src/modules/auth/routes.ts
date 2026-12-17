@@ -8,9 +8,6 @@ import { parse } from '../../http/validation.ts';
 import { emailBody, profileBody, registerBody, resetPasswordBody, signInBody, tokenInput } from './schemas.ts';
 import type { AuthService } from './service.ts';
 
-/** The HTTP side of authentication: read the request, call the service, set the cookie, answer. */
-
-/** For visitors. */
 export function publicAuthRoutes({ auth, cookie }: { auth: AuthService; cookie: SessionCookie }) {
   const router = Router();
 
@@ -60,7 +57,6 @@ export function publicAuthRoutes({ auth, cookie }: { auth: AuthService; cookie: 
   return router;
 }
 
-/** For signed-in owners. */
 export function accountRoutes({ auth }: { auth: AuthService }) {
   const router = Router();
 

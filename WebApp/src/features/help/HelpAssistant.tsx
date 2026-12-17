@@ -1,49 +1,28 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { ArrowRight, CalendarBlank, CaretRight, ChatsCircle, ClockCounterClockwise, NotePencil, Trash, X } from '@phosphor-icons/react';
+import { ChatsCircle, ClockCounterClockwise, NotePencil, Trash, X } from '@phosphor-icons/react';
 
-import { ApiError } from '@/api/client';
-import { HELP_CHAT_LIMIT, type HelpMessage, type NewHelpMessage } from '@/domain/types';
+import { HELP_CHAT_LIMIT } from '@/domain/types';
 import { formatDayAndTime, todayIn } from '@/lib/datetime';
-import { notePush } from '@/navigation/useAppRouter';
 import { useSession } from '@/session/SessionProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useBottomBarHeight } from '@/ui/bottomBar';
 import { Button } from '@/ui/Button';
-import { cn } from '@/ui/cn';
 import { Notice } from '@/ui/States';
 import { useReducedMotion } from '@/ui/useReducedMotion';
 
-import { helpChatsKey, helpService, useHelpChats } from './helpApi';
 import { HelpDatePicker } from './HelpDatePicker';
-import { allowsFuture, dataTopic, HELP_MODULES, type DayRange } from './helpFunctions';
+import { allowsFuture } from './helpFunctions';
 import { HelpMascot } from './HelpMascot';
-import { HelpResult } from './HelpResult';
-import { HELP_TOPICS, type HelpTopic } from './helpTopics';
+import { Bubble, Message, TopicPicker, Typing } from './HelpParts';
+import { LIMIT_TITLE, useHelpConversation } from './useHelpConversation';
 
-/** How long the mascot "types" before it replies. */
-const TYPING_MS = 650;
 /** Launcher size and its gap from the screen edge and from anything stuck to the bottom. */
 const LAUNCHER = 60;
 const GAP = 20;
-
-/** What the owner is told when the history is full. */
-const LIMIT_TITLE = `You've reached the ${HELP_CHAT_LIMIT}-chat limit`;
 const LIMIT_MESSAGE = 'Delete a chat you no longer need to start a new one.';
-
-const howTo = new Map(HELP_TOPICS.map((t) => [t.id, t]));
-const questionOf = (topic: string) => dataTopic(topic)?.question ?? howTo.get(topic)?.question ?? topic;
-
-type Chat = { id: string | null; title: string; messages: HelpMessage[] };
-/** One conversation's identity, so a reply or a save that finishes late never lands in a chat opened since. */
-type Conv = { id: string | null };
-
-const EMPTY: Chat = { id: null, title: '', messages: [] };
-let seq = 0;
-const local = (m: NewHelpMessage): HelpMessage => ({ ...m, id: `local-${++seq}`, at: new Date().toISOString() }) as HelpMessage;
 
 /**
  * The help assistant in the signed-in app: the ball mascot in the bottom-right
@@ -60,22 +39,10 @@ export function HelpAssistant() {
   const { scheme } = useTheme();
   const reduced = useReducedMotion();
   const lift = useBottomBarHeight();
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<'chat' | 'history'>('chat');
-  const [chat, setChat] = useState<Chat>(EMPTY);
-  const [typing, setTyping] = useState(false);
-  const [loadingChat, setLoadingChat] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  /** The owner tried to start an 11th chat: the history says why, and turns into "Start a new chat" once they delete one. */
-  const [limitHit, setLimitHit] = useState(false);
   /** The area picked under "Questions About:", whose questions are listed. */
   const [module, setModule] = useState<string | null>(null);
-  /** "Choose a topic" is open on an empty chat and folds once a question is asked, so the answer stays in view. */
-  const [pickerOpen, setPickerOpen] = useState(true);
   const [waveKey, setWaveKey] = useState(0);
-  const chats = useHelpChats(open);
-  const savedChats = chats.data ?? [];
 
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -87,19 +54,23 @@ export function HelpAssistant() {
   const jump = useRef(true);
   /** When the owner last scrolled by hand (wheel, touch, keys, scrollbar). */
   const handScrollAt = useRef(0);
-  const conv = useRef<Conv>({ id: null });
-  const saving = useRef<Promise<void>>(Promise.resolve());
-  const restored = useRef(false);
-  const timer = useRef(0);
   const titleId = useId();
   const panelId = useId();
 
+  const followAgain = useCallback((jumpNext: boolean) => {
+    stick.current = true;
+    if (jumpNext) jump.current = true;
+  }, []);
+  const { view, setView, chat, typing, loadingChat, problem, limitHit, setLimitHit, pickerOpen, setPickerOpen, chats, savedChats, awaitingDates, startNew, openChat, remove, ask, pickDates } =
+    useHelpConversation({
+      open,
+      reduced,
+      follow: followAgain,
+      focusPanel: () => panel.current?.focus({ preventScroll: true }),
+    });
+
   const bottom = GAP + lift;
   const today = todayIn(session.facility.timezone);
-  const last = chat.messages[chat.messages.length - 1];
-  const awaitingDates = !typing && last?.kind === 'ask-dates' ? last.topic : null;
-
-  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const close = () => {
     setOpen(false);
@@ -110,142 +81,6 @@ export function HelpAssistant() {
     jump.current = true;
     setLimitHit(false);
     setOpen(true);
-  };
-
-  /** An empty conversation, wherever the owner is in the panel. */
-  const reset = () => {
-    window.clearTimeout(timer.current);
-    conv.current = { id: null };
-    setTyping(false);
-    setChat(EMPTY);
-    setProblem(null);
-    setPickerOpen(true);
-    stick.current = true;
-    jump.current = true;
-  };
-  /** With HELP_CHAT_LIMIT chats saved, a new one has to wait until the owner deletes one: show why, and the list to delete from. */
-  const blockedByLimit = () => {
-    if (savedChats.length < HELP_CHAT_LIMIT) return false;
-    setLimitHit(true);
-    setView('history');
-    return true;
-  };
-  const startNew = () => {
-    // a chat that hasn't been asked anything yet is already a new one
-    if (conv.current.id === null && chat.messages.length === 0) return setView('chat');
-    if (blockedByLimit()) return;
-    reset();
-    setLimitHit(false);
-    setView('chat');
-  };
-
-  const openChat = useCallback(
-    async (id: string) => {
-      window.clearTimeout(timer.current);
-      const c: Conv = { id };
-      conv.current = c;
-      setTyping(false);
-      setProblem(null);
-      setView('chat');
-      setLoadingChat(true);
-      // an earlier chat opens on its last answer, with the topics folded below it
-      setPickerOpen(false);
-      stick.current = true;
-      jump.current = true;
-      try {
-        const saved = await queryClient.fetchQuery({ queryKey: [...helpChatsKey, id], queryFn: () => helpService.get(id), staleTime: 0 });
-        if (conv.current === c) setChat({ id: saved.id, title: saved.title, messages: saved.messages });
-      } catch {
-        if (conv.current === c) {
-          setChat(EMPTY);
-          conv.current = { id: null };
-          setProblem("That chat couldn't be opened.");
-        }
-      } finally {
-        if (conv.current === c || conv.current.id === null) setLoadingChat(false);
-      }
-    },
-    [queryClient],
-  );
-
-  // the first time the assistant opens, pick up the most recent chat where it left off
-  useEffect(() => {
-    if (!open || restored.current || !chats.data) return;
-    restored.current = true;
-    if (chats.data[0] && conv.current.id === null && chat.messages.length === 0) void openChat(chats.data[0].id);
-  }, [open, chats.data, chat.messages.length, openChat]);
-
-  const remove = async (id: string) => {
-    try {
-      await helpService.remove(id);
-      // deleting the open chat empties it, but the owner stays in the list
-      if (conv.current.id === id) reset();
-    } catch {
-      setProblem("That chat couldn't be deleted.");
-    }
-    void queryClient.invalidateQueries({ queryKey: helpChatsKey });
-  };
-
-  /** Save to the backend in order; the chat is created with its first question as the title. */
-  const persist = (messages: NewHelpMessage[], title: string) => {
-    const c = conv.current;
-    saving.current = saving.current.then(async () => {
-      try {
-        if (!c.id) {
-          const created = await helpService.create(title);
-          c.id = created.id;
-          if (conv.current === c) setChat((cur) => ({ ...cur, id: created.id }));
-        }
-        await helpService.append(c.id, messages);
-        if (conv.current === c) setProblem(null);
-      } catch (e) {
-        if (conv.current !== c) return;
-        // the history filled up in the meantime (another tab, say): say so, plainly
-        if (e instanceof ApiError && e.code === 'HELP_CHAT_LIMIT') {
-          setLimitHit(true);
-          setProblem(`This chat wasn't saved: ${LIMIT_TITLE.toLowerCase()}. Delete an old chat in Chat history to keep new ones.`);
-        } else setProblem("This chat couldn't be saved.");
-      }
-      void queryClient.invalidateQueries({ queryKey: helpChatsKey });
-    });
-  };
-
-  /** The owner says something; the mascot "types", then replies. Both are saved together. */
-  const exchange = (owner: NewHelpMessage, reply: NewHelpMessage, title: string) => {
-    const c = conv.current;
-    // asking always brings the conversation back to its newest message
-    stick.current = true;
-    setChat((cur) => ({ ...cur, title: cur.title || title, messages: [...cur.messages, local(owner)] }));
-    persist([owner, reply], title);
-    const answer = () => {
-      if (conv.current !== c) return;
-      setTyping(false);
-      setChat((cur) => ({ ...cur, messages: [...cur.messages, local(reply)] }));
-    };
-    // the question's button leaves the screen: keep focus in the panel, not lost on the page
-    panel.current?.focus({ preventScroll: true });
-    if (reduced) return answer();
-    setTyping(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(answer, TYPING_MS);
-  };
-
-  const ask = (topic: string) => {
-    if (typing || loadingChat) return;
-    const data = dataTopic(topic);
-    const reply: NewHelpMessage = data?.dates ? { from: 'assistant', kind: 'ask-dates', topic } : { from: 'assistant', kind: 'answer', topic };
-    // the first question of a new chat saves it, so it needs room in the history
-    if (conv.current.id === null && blockedByLimit()) return;
-    setPickerOpen(false);
-    exchange({ from: 'owner', kind: 'question', topic }, reply, questionOf(topic));
-  };
-
-  const pickDates = (topic: string, r: DayRange) => {
-    exchange(
-      { from: 'owner', kind: 'dates', startDate: r.startDate, endDate: r.endDate, label: r.label },
-      { from: 'assistant', kind: 'answer', topic, startDate: r.startDate, endDate: r.endDate },
-      chat.title || questionOf(topic),
-    );
   };
 
   /**
@@ -474,193 +309,5 @@ export function HelpAssistant() {
         )}
       </button>
     </MotionConfig>
-  );
-}
-
-const CHIP = 't-small rounded-full border border-border-strong bg-surface px-3 py-1.5 text-left text-text transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent';
-
-/** A heading that folds its section away: the arrow points right when closed, down when open. */
-function Fold({ label, count, open, onToggle, strong, children }: { label: string; count?: number; open: boolean; onToggle: () => void; strong?: boolean; children: ReactNode }) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={onToggle}
-        className={cn(
-          'inline-flex w-fit items-center gap-1.5 rounded-badge hover:text-text',
-          strong ? 't-label font-semibold text-text' : 't-mini font-semibold tracking-wide text-text-subtle uppercase',
-        )}
-      >
-        {label}
-        {count !== undefined && <span className="font-normal tracking-normal text-text-subtle normal-case">({count})</span>}
-        <CaretRight size={strong ? 13 : 11} weight="bold" aria-hidden className={cn('transition-transform duration-150', open && 'rotate-90')} />
-      </button>
-      {open && <div id={id}>{children}</div>}
-    </div>
-  );
-}
-
-/**
- * "Choose a topic": the areas of the app. Picking one shows its questions in
- * two folds, records to look up (open) and how to do things (folded); picking
- * a question asks it straight away. The whole picker folds into one line once
- * a question is asked, so the answer stays in view.
- */
-function TopicPicker({
-  open,
-  onToggle,
-  module,
-  onModule,
-  onAsk,
-}: {
-  open: boolean;
-  onToggle: () => void;
-  module: string | null;
-  onModule: (id: string | null) => void;
-  onAsk: (topic: string) => void;
-}) {
-  const picked = HELP_MODULES.find((m) => m.id === module);
-  const records = picked?.questions.filter((q) => dataTopic(q)) ?? [];
-  const howtos = picked?.questions.filter((q) => howTo.has(q)) ?? [];
-  // a newly picked area opens its records and folds its how-tos
-  const [folds, setFolds] = useState({ for: module, records: true, howto: false });
-  const shown = folds.for === module ? folds : { for: module, records: true, howto: false };
-  const toggle = (key: 'records' | 'howto') => setFolds({ ...shown, [key]: !shown[key] });
-  const list = (ids: string[]) => (
-    <ul className="flex flex-wrap gap-2">
-      {ids.map((id) => (
-        <li key={id}>
-          <button type="button" onClick={() => onAsk(id)} className={CHIP}>
-            {questionOf(id)}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <div className="pt-1">
-      <Fold label="Choose a topic" open={open} onToggle={onToggle} strong>
-        <div className="flex flex-col gap-3">
-          <ul role="group" aria-label="Topics" className="flex flex-wrap gap-2">
-            {HELP_MODULES.map((m) => {
-              const on = m.id === module;
-              return (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => onModule(on ? null : m.id)}
-                    className={cn(
-                      't-small rounded-full border px-3 py-1.5 font-medium transition-colors',
-                      on ? 'border-ink bg-ink text-on-ink' : 'border-border-strong bg-surface text-text hover:border-accent hover:text-accent',
-                    )}
-                  >
-                    {m.label}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {picked && (
-            <div className="flex flex-col gap-3 border-t border-border pt-3">
-              {records.length > 0 && (
-                <Fold label="Look up records" count={records.length} open={shown.records} onToggle={() => toggle('records')}>
-                  {list(records)}
-                </Fold>
-              )}
-              {howtos.length > 0 && (
-                <Fold label="How to" count={howtos.length} open={shown.howto} onToggle={() => toggle('howto')}>
-                  {list(howtos)}
-                </Fold>
-              )}
-            </div>
-          )}
-        </div>
-      </Fold>
-    </div>
-  );
-}
-
-/** One stored message, drawn from its structure: the figures come from live data each time. */
-function Message({ m, onSettled, onGo }: { m: HelpMessage; onSettled: () => void; onGo: () => void }) {
-  if (m.from === 'owner' && m.kind === 'question') return <Bubble from="you">{questionOf(m.topic)}</Bubble>;
-  if (m.from === 'owner' && m.kind === 'dates') {
-    return (
-      <Bubble from="you">
-        <span className="inline-flex items-center gap-1.5">
-          <CalendarBlank size={14} aria-hidden />
-          {m.label}
-        </span>
-      </Bubble>
-    );
-  }
-  if (m.from === 'assistant' && m.kind === 'ask-dates') return <Bubble from="bot">Which dates should I look at?</Bubble>;
-  if (m.from === 'assistant' && m.kind === 'answer') {
-    const steps = howTo.get(m.topic);
-    if (steps) return <HowToAnswer topic={steps} onGo={onGo} />;
-    return (
-      <Bubble from="bot" wide>
-        <HelpResult topic={m.topic} startDate={m.startDate} endDate={m.endDate} onSettled={onSettled} onGo={onGo} />
-      </Bubble>
-    );
-  }
-  return null;
-}
-
-function Bubble({ from, wide, children }: { from: 'bot' | 'you'; wide?: boolean; children: ReactNode }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className={cn(
-        't-body-sm rounded-card px-3.5 py-2.5',
-        wide ? 'w-full' : 'max-w-[88%]',
-        from === 'bot' ? 'self-start rounded-bl-badge bg-surface-muted text-text' : 'self-end rounded-br-badge bg-ink text-on-ink',
-      )}
-    >
-      {from === 'you' && <span className="sr-only">You: </span>}
-      {children}
-    </motion.div>
-  );
-}
-
-function Typing() {
-  return (
-    <div aria-hidden className="flex w-fit items-center gap-1 self-start rounded-card rounded-bl-badge bg-surface-muted px-3.5 py-3">
-      {[0, 1, 2].map((i) => (
-        <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-text-subtle" style={{ animationDelay: `${i * 160}ms` }} />
-      ))}
-    </div>
-  );
-}
-
-function HowToAnswer({ topic, onGo }: { topic: HelpTopic; onGo: () => void }) {
-  return (
-    <Bubble from="bot">
-      <div className="flex flex-col gap-2">
-        {topic.intro && <p>{topic.intro}</p>}
-        <ol className="flex list-decimal flex-col gap-1.5 pl-4 marker:text-text-subtle">
-          {topic.steps.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ol>
-        <Button
-          label={topic.link.label}
-          variant="secondary"
-          size="sm"
-          trailingIcon={ArrowRight}
-          href={topic.link.href}
-          onPress={() => {
-            notePush();
-            onGo();
-          }}
-          className="mt-1 self-start"
-        />
-      </div>
-    </Bubble>
   );
 }

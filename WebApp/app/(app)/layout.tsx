@@ -8,7 +8,6 @@ import { Spinner } from '@/ui/Spinner';
 /** The signed-in app is private: keep every screen out of search results. */
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
-/** Signed-in area: the tabs at the root, every detail and form pushed on top. */
 export default function AppLayout({ children }: LayoutProps<'/'>) {
   return (
     <AuthGate require="signedIn">

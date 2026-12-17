@@ -109,7 +109,6 @@ export async function createAuthService({ config, db, mailer, limits, background
     /** For the Super Admin panel, which approves in its own transaction. */
     welcome,
 
-    /** Checks the credentials and opens a session. Returns the token for the cookie. */
     async signIn({ email, password, ip, currentToken }: SignInInput) {
       const byIp = ipKey(ip);
       const pair = signInPair(email, ip);

@@ -17,7 +17,7 @@ export class Refusal {
 }
 
 export const ME = { email: 'root@sportvenue.example', passwordChangedAt: '2026-12-01T18:30:00.000Z' };
-export const DASHBOARD: Dashboard = {
+const DASHBOARD: Dashboard = {
   owners: { total: 12, pending: 2, approved: 9, active: 8, suspended: 1, rejected: 1 },
   subscriptions: { trial: 3, active: 4, grace: 1, expired: 0, trialEnded: 0, cancelled: 1, none: 0 },
   waiting: { planRequests: 1, unapprovedPlans: 0 },

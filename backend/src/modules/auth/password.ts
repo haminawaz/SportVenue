@@ -10,8 +10,8 @@ export const hashPassword = (password: string) => hash(normalize(password), OPTI
 
 export const verifyPassword = (passwordHash: string, password: string) => verify(passwordHash, normalize(password));
 
-export const PASSWORD_MIN_LENGTH = 8;
-export const PASSWORD_MAX_LENGTH = 128;
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 128;
 
 /** The rules and wording of WebApp/src/lib/passwordRules.ts, plus a maximum length. Keep them in step. */
 export function passwordProblem(password: string): string | undefined {

@@ -18,7 +18,7 @@ function ruleFor(court: Court, rules: PricingRule[], weekday: number, minute: nu
   return matches.find((r) => r.courtId === court.id) ?? matches[0];
 }
 
-export function discountApplies(d: Discount, court: Court, startAt: string, uses = d.usageCount) {
+function discountApplies(d: Discount, court: Court, startAt: string, uses = d.usageCount) {
   const date = dateOf(startAt);
   const minute = minutesOf(clockOf(startAt));
   if (!d.active) return false;

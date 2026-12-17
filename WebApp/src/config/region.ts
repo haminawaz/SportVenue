@@ -27,7 +27,7 @@ export type Region = {
   timeZones: string[];
 };
 
-export const UNITED_STATES: Region = {
+const UNITED_STATES: Region = {
   country: 'US',
   locale: 'en-US',
   currency: 'USD',

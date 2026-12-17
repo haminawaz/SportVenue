@@ -1,13 +1,8 @@
 /**
- * Mock data configuration.
- *
- * Mocks are enabled if:
- *   1. NEXT_PUBLIC_USE_MOCKS is explicitly set to '1' or 'true', OR
- *   2. NEXT_PUBLIC_API_URL is not set (empty/undefined) and NEXT_PUBLIC_USE_MOCKS is not explicitly set to '0' or 'false'.
- *
- * This allows both local development and hosted demos (such as Vercel preview/production deployments)
- * to run with seeded mock data out of the box when no backend API URL is configured.
- * When NEXT_PUBLIC_API_URL is provided, requests will hit the live backend unless NEXT_PUBLIC_USE_MOCKS=1 is set.
+ * The seeded mock server answers instead of the backend when
+ * NEXT_PUBLIC_USE_MOCKS is '1' or 'true', or when NEXT_PUBLIC_API_URL is empty
+ * and NEXT_PUBLIC_USE_MOCKS is not '0' or 'false'. Hosted demos rely on that.
+ * Development uses the backend: .env.development sets both.
  */
 const rawUseMocks = process.env.NEXT_PUBLIC_USE_MOCKS;
 

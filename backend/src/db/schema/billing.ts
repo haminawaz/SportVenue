@@ -9,8 +9,9 @@ export const billingInterval = pgEnum('billing_interval', ['MONTH', 'YEAR']);
 
 /**
  * Plans, for every facility. They are data, so that an admin can add and change
- * them without a release. `approved` tells a decision from a placeholder: the
- * first plan comes from the demo. A facility's own terms are in `subscriptions`.
+ * them without a release. `approved` tells a decision from a placeholder, such
+ * as the demo plan of a database from before the first release. A facility's
+ * own terms are in `subscriptions`.
  */
 export const plans = pgTable(
   'plans',

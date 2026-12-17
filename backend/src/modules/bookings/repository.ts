@@ -55,7 +55,7 @@ type Money = { status: BookingStatus; total: number; paid: number; refunded: num
 /** A cancelled booking owes nothing. */
 export const owedOn = ({ status, total, paid, refunded, credited }: Omit<Money, 'refundDue'>) => (status === 'CANCELLED' ? 0 : round2(Math.max(0, total - paid + refunded + credited)));
 
-export function paymentStatusOf(b: Money) {
+function paymentStatusOf(b: Money) {
   if (b.refundDue > 0) return 'REFUND_DUE';
   if (b.paid <= 0) return 'UNPAID';
   if (round2(b.refunded + b.credited) >= b.paid) return b.credited > 0 ? 'CREDITED' : 'REFUNDED';
@@ -154,7 +154,7 @@ export async function findClash(tx: Transaction, owner: Owner, { courtId, startA
 }
 
 /** "Riverside Padel Club" becomes "RPC". */
-export function referencePrefix(facilityName: string) {
+function referencePrefix(facilityName: string) {
   const initials = facilityName
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

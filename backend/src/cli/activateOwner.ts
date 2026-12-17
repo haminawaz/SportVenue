@@ -5,7 +5,7 @@ import { rootCause } from '../db/errors.ts';
 import { createMailer } from '../mail/mailer.ts';
 
 /**
- * Approves an owner who signed up, until there is an admin screen for it:
+ * Approves an owner who signed up, as the Super Admin panel does:
  *   npm run owner:activate -- owner@example.com "Your name"
  * If there is an approved plan for new facilities, their trial starts now.
  */

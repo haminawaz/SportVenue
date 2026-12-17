@@ -89,10 +89,8 @@ export async function apiDownload(path: string): Promise<Blob> {
 async function send<T>(path: string, { method = 'GET', query, body, signal }: RequestOptions): Promise<Response | T> {
   const token = await authHooks.getAccessToken();
 
-  // When USE_MOCKS is enabled (e.g. local dev, preview/demo deployment, or no backend URL),
-  // the in-memory mock server answers instead of the network.
+  // In demos and tests (see config/env.ts) the in-memory mock server answers instead of the network.
   if (USE_MOCKS) {
-    // The in-memory mock server answers instead of the network.
     const { handleMockRequest } = await import('@/dev/mockServer');
     try {
       return (await handleMockRequest({ method, path, query: query ?? {}, body, token })) as T;

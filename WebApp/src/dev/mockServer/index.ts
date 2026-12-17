@@ -2,8 +2,7 @@
  * DEMO MOCK SERVER.
  *
  * Answers apiRequest() in place of the network when USE_MOCKS is on
- * (see config/env.ts: on by default until NEXT_PUBLIC_API_URL is set). Implements the proposed REST
- * contract in docs/facility-dashboard-api.md with server-side validation,
+ * (see config/env.ts). Answers like the backend, with server-side validation,
  * owner authentication and calculations, so every app flow can be exercised.
  */
 

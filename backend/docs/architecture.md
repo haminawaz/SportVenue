@@ -38,7 +38,7 @@ browser ── fetch, cookie ──> Express
 
 ```text
 backend/
-  drizzle/                 generated SQL migrations (committed)
+  drizzle/                 the SQL migrations (committed): one initial migration, and those that follow it
   scripts/                 setup-database.sql: roles, database, privileges
   src/
     server.ts              starts the process, shuts down cleanly
@@ -71,7 +71,7 @@ backend/
   test/                    integration tests against a real PostgreSQL
 ```
 
-A new module adds a folder under `src/modules` and one `app.use` line in `app.ts`, below the session guard. Small modules leave out the layers they do not need: billing only reads, so it has one file.
+A new module adds a folder under `src/modules` and one `app.use` line in `app.ts`, below the session guard. Routes only read the request, call the service and answer. Rules and transactions are in the service, queries in the repository. A module leaves out a layer it does not need: `health` has only a route, `export` streams from `datasets.ts`, and `admin` keeps the queries of each area next to its decisions.
 
 ### Libraries
 
@@ -149,6 +149,7 @@ Decisions:
 - **Tokens are stored only as SHA-256 hashes.** They are 256 random bits, so a fast hash is enough. Passwords are guessable, so they get Argon2id.
 - **Sessions do not store an IP address or browser string.** Nothing uses them, so they are not collected.
 - **Security events go to the log, not to a table.** No screen or rule reads them. What the Super Admin decides is another matter: that is in `admin_audit_log`.
+- **The schema starts with one migration**, `drizzle/0000_initial_schema.sql`: the nine development migrations were merged before the first release. Databases that had all nine count as up to date, and `db/migrations.ts` refuses one that stopped earlier, without changing it. The README explains both cases. Later changes are new migrations after it.
 - **Transactions go through `inTransaction()` in `db/client.ts`.** Drizzle's own `db.transaction()` never returns a connection that is lost as the transaction begins, so enough of those would leave the server without any.
 
 ### Times and money
@@ -315,7 +316,7 @@ Every change to `plans` or `subscriptions` first says who makes it, with `actAs(
 
 ### Placeholders
 
-**`approved` tells a decision from a placeholder.** Migration `0003` fills both tables with the demo's values and `approved = false`. While any of those is in use, a production server says so in its log when it starts. In the panel, a plan is approved with a button of its own, and saving a rule approves it.
+**`approved` tells a decision from a placeholder.** The initial migration adds the opportunity rules with sample values and `approved = false`, and no plan. Databases from before the first release may also have the demo's plan, `Starter`, with `approved = false`. While any of those is in use, a production server says so in its log when it starts. In the panel, a plan is approved with a button of its own, and saving a rule approves it.
 
 Without the panel, SQL does the same. It does not write to the audit log:
 
@@ -323,7 +324,7 @@ Without the panel, SQL does the same. It does not write to the audit log:
 -- The numbers here are examples. A change to a plan must say who makes it.
 begin;
 set local sportvenue.actor = 'Your name';
-update plans set price = 99, trial_days = 30, courts_limit = 6, approved = true, updated_at = now() where name = 'Starter';
+update plans set price = 99, trial_days = 30, courts_limit = 6, approved = true, updated_at = now() where name = 'Your plan';
 commit;
 
 -- "||" replaces only the settings you name.
@@ -334,8 +335,6 @@ update opportunity_rules set enabled = false, updated_at = now() where kind = 'f
 ```
 
 A rule with a mistake, such as a misspelled name, is left out and named in the log. The other kinds keep working.
-
-Migration `0002` also has the demo's plan in it, for facilities that existed before subscriptions did. It ran once and does not affect anyone who signs up now.
 
 ## Scheduled jobs
 

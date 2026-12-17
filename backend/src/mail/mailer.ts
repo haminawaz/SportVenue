@@ -9,7 +9,7 @@ export type Message = { subject: string; text: string; /** Where an answer goes,
 
 export type Mailer = { send: (to: string, message: Message) => Promise<void> };
 
-export function smtpMailer(url: string, from: string, requireTLS: boolean): Mailer {
+function smtpMailer(url: string, from: string, requireTLS: boolean): Mailer {
   const transport = createTransport({ url, requireTLS, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
   return {
     async send(to, { subject, text, replyTo }) {
@@ -26,7 +26,7 @@ export function smtpMailer(url: string, from: string, requireTLS: boolean): Mail
 }
 
 /** Development without a mail server: each message becomes a text file, so links can be opened by hand. */
-export function outboxMailer(folder: string): Mailer {
+function outboxMailer(folder: string): Mailer {
   let count = 0;
   return {
     async send(to, { subject, text }) {

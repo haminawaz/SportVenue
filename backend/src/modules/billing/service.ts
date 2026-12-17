@@ -17,7 +17,7 @@ import * as repository from './repository.ts';
 
 const REQUESTS_PER_FACILITY: Limit = { name: 'plan-request', points: 10, windowSeconds: 24 * 60 * 60 };
 
-export const planEnded = (status: string) =>
+const planEnded = (status: string) =>
   new AppError(403, 'PLAN_ENDED', `Your ${status === 'TRIALING' ? 'trial' : 'plan'} has ended, so you cannot add or change this. Your data is safe. Renew under Settings, Subscription and billing.`);
 
 type Dependencies = { config: Config; db: Database; mailer: Mailer; limits: RateLimits; notifications: NotificationService; background: Background };

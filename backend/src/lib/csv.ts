@@ -12,7 +12,6 @@ function cell(value: Cell): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-/** One line of a CSV file. */
 export const csvLine = (cells: Cell[]) => `${cells.map(cell).join(',')}\r\n`;
 
 /** Tells Excel that the file is UTF-8. */

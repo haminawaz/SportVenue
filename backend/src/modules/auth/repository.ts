@@ -7,8 +7,6 @@ import type { AuthContext } from '../../http/authenticate.ts';
 import { assignPlan, findSignupPlan, findTerms } from '../billing/repository.ts';
 import type { RegisterInput } from './schemas.ts';
 
-/** Every query authentication makes. No rules here: the service decides, this file reads and writes. */
-
 /** The database's clock, so every instance agrees on what has expired. */
 const now = sql`now()`;
 

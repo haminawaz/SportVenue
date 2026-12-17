@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { AppText } from './AppText';
 import { cn } from './cn';
@@ -32,21 +32,5 @@ export function CardHeader({ title, description, actions, count, className }: Ca
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
     </div>
-  );
-}
-
-type PressableCardProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'children'> & { children: ReactNode; tint?: SurfaceTint; className?: string; onPress: () => void };
-
-/** A card that opens something. Always pass an aria-label describing the destination. */
-export function PressableCard({ children, tint = 'surface', className, onPress, ...rest }: PressableCardProps) {
-  return (
-    <button
-      type="button"
-      onClick={onPress}
-      {...rest}
-      className={cn(surfaceClass(tint), 'block w-full p-5 text-left transition-[border-color,box-shadow] hover:border-border-strong hover:shadow-[0_4px_12px_rgba(42,33,23,0.06)]', className)}
-    >
-      {children}
-    </button>
   );
 }

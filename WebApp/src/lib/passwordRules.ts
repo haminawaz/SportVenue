@@ -3,7 +3,7 @@
  * checklist and the server enforces the same ones.
  */
 
-export const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MIN_LENGTH = 8;
 
 export type PasswordCheck = { key: 'length' | 'mix'; label: string; ok: boolean };
 

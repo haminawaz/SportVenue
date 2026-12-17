@@ -13,7 +13,7 @@ import { BrandMark } from '../BrandMark';
 import { COLUMN, useLandingScroll, type LandingLinks, type SectionId } from './LandingScroll';
 
 /** Height of the sticky header (sections use scroll-mt-16 to clear it). */
-export const NAV_HEIGHT = 64;
+const NAV_HEIGHT = 64;
 
 const LINKS: { id: SectionId; label: string }[] = [
   { id: 'features', label: 'Product' },

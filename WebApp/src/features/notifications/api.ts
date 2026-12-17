@@ -9,7 +9,7 @@ export type NotificationFilter = { filter?: 'unread'; type?: 'BOOKING' | 'PAYMEN
 
 const enc = encodeURIComponent;
 
-export const notificationsService = {
+const notificationsService = {
   list: (f: NotificationFilter, cursor?: string | null) =>
     apiRequest<Page<AppNotification>>('/api/notifications', { query: { ...f, cursor: cursor ?? undefined, limit: 20 } }),
   get: (id: string) => apiRequest<AppNotification>(`/api/notifications/${enc(id)}`),

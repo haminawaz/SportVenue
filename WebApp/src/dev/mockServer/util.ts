@@ -32,7 +32,7 @@ export function paginate<T>(items: T[], query: Record<string, unknown>, defaultL
 
 /* ----- naive facility-local datetime helpers ("YYYY-MM-DDTHH:MM:SS") ----- */
 
-export const pad = (n: number) => String(n).padStart(2, '0');
+const pad = (n: number) => String(n).padStart(2, '0');
 
 export function naive(date: string, minutesOfDay: number) {
   const h = Math.floor(minutesOfDay / 60);

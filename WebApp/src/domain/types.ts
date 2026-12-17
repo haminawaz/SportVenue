@@ -34,12 +34,10 @@ export type Facility = {
   name: string;
   description?: string;
   sports: string[];
-  /** Street address. */
   address: string;
   city: string;
   /** State, province or region ("TX"). Optional so backends without it still work. */
   state?: string;
-  /** ZIP or postal code. */
   postalCode?: string;
   /** ISO 3166-1 country code ("US"). */
   country?: string;

@@ -6,7 +6,6 @@
 
 const MINUTE = 60_000;
 
-/** What the facility's clock shows right now. */
 export function nowIn(timezone: string, at = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,

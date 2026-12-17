@@ -36,7 +36,7 @@ const LINK_LABEL: Record<NotificationLink['kind'], string> = {
   opportunity: 'Open opportunity',
 };
 
-export function linkHref(link: NotificationLink): Href {
+function linkHref(link: NotificationLink): Href {
   switch (link.kind) {
     case 'booking':
       return routes.booking(link.id);

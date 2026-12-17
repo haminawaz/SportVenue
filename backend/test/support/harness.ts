@@ -118,7 +118,12 @@ export async function startApp(env: Record<string, string> = {}) {
     }
   }
 
-  /** Plans and rules as the migration left them, to put back after a test that changed them. */
+  // The migration creates no plan: the Super Admin makes the first one. The tests start from the one the demo had.
+  if ((await owner.query('select 1 from plans')).rows.length === 0) {
+    await decide(`insert into plans (name, price, currency, interval, trial_days, courts_limit, for_sign_ups, approved) values ('Starter', 79, 'USD', 'MONTH', 14, 4, true, false)`);
+  }
+
+  /** Plans and rules as the tests start from them, to put back after a test that changed them. */
   const settings: [string, string][] = [];
   for (const table of ['plans', 'opportunity_rules']) settings.push([table, JSON.stringify((await owner.query<{ all: object }>(`select jsonb_agg(x) as all from ${table} x`)).rows[0]!.all)]);
   async function empty() {

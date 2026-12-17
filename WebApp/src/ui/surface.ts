@@ -1,5 +1,3 @@
-import { spacing } from '@/theme/tokens';
-
 export type SurfaceTint = 'surface' | 'accent' | 'warning' | 'muted';
 
 /**
@@ -21,17 +19,3 @@ export function surfaceClass(tint: SurfaceTint = 'surface') {
   }
 }
 
-export const GUTTER = spacing.xl;
-export const TILE_GAP = spacing.md;
-export const MAX_CONTENT = 720;
-
-/**
- * Width of a half-width tile on a phone; full width when the user runs very
- * large text. Kept as the shared narrow-screen rule the KPI layout is tested
- * against (wider screens lay tiles out in a CSS grid).
- */
-export function tileWidth(screenWidth: number, fontScale: number) {
-  const inner = Math.min(screenWidth, MAX_CONTENT) - GUTTER * 2;
-  if (fontScale >= 1.3) return inner;
-  return Math.floor((inner - TILE_GAP) / 2);
-}

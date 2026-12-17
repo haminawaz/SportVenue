@@ -1,9 +1,8 @@
-import { readdirSync } from 'node:fs';
-
 import { eq } from 'drizzle-orm';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 
 import { rootCause } from '../src/db/errors.ts';
-import { runMigrations } from '../src/db/migrations.ts';
+import { refuseUnfinishedOldHistory, runMigrations } from '../src/db/migrations.ts';
 import { facilities, sessions, users, userTokens } from '../src/db/schema/index.ts';
 import { testEnv } from './support/env.ts';
 import { newOwner, startApp, type Harness } from './support/harness.ts';
@@ -36,12 +35,47 @@ async function failure(query: Promise<unknown>) {
 }
 
 describe('migrations', () => {
+  const history = async () => (await t.owner.query<{ hash: string; at: string }>('select hash, created_at::text as at from drizzle.__drizzle_migrations order by id')).rows;
+
   test('are all applied, and running them again changes nothing', async () => {
-    const files = readdirSync('drizzle').filter((f) => f.endsWith('.sql'));
-    const applied = async () => (await t.owner.query<{ n: number }>('select count(*)::int as n from drizzle.__drizzle_migrations')).rows[0]!.n;
-    expect(await applied()).toBe(files.length);
+    const files = readMigrationFiles({ migrationsFolder: 'drizzle' });
+    const before = await history();
+    expect(Number(before.at(-1)!.at)).toBe(files.at(-1)!.folderMillis);
     await runMigrations({ url: testEnv().owner, ssl: false });
-    expect(await applied()).toBe(files.length);
+    expect(await history()).toEqual(before);
+  });
+
+  test('a database with every migration from before they were merged counts as up to date, and one that stopped earlier is refused untouched', async () => {
+    const before = await history();
+    const [initial] = readMigrationFiles({ migrationsFolder: 'drizzle' });
+    const pretend = async (at: number) => {
+      await t.owner.query('delete from drizzle.__drizzle_migrations');
+      await t.owner.query('insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)', ['an old migration', at]);
+    };
+    try {
+      await pretend(initial!.folderMillis);
+      await runMigrations({ url: testEnv().owner, ssl: false });
+      expect((await history()).map((row) => row.hash)).toEqual(['an old migration']);
+      await pretend(initial!.folderMillis - 1);
+      await expect(runMigrations({ url: testEnv().owner, ssl: false })).rejects.toThrow(/earlier development version.*Nothing was changed/);
+      expect((await history()).map((row) => row.hash)).toEqual(['an old migration']);
+    } finally {
+      await t.owner.query('delete from drizzle.__drizzle_migrations');
+      for (const row of before) await t.owner.query('insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)', [row.hash, row.at]);
+    }
+  });
+
+  test('a brand-new database, without even the table of applied migrations, is let through', async () => {
+    const client = await t.owner.connect();
+    try {
+      await client.query('begin');
+      // Hidden only inside this transaction, which is rolled back.
+      await client.query('alter schema drizzle rename to drizzle_hidden');
+      await expect(refuseUnfinishedOldHistory(client)).resolves.toBeUndefined();
+    } finally {
+      await client.query('rollback');
+      client.release();
+    }
   });
 
   test('two deployments at once take turns', async () => {

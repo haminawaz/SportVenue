@@ -154,7 +154,6 @@ export async function findHistory(db: Database, owner: Owner, { offset, limit }:
   return { items, total: total!.n };
 }
 
-/** The names of a facility's courts, by id. */
 export async function findCourtNames(db: Db, owner: Owner) {
   const rows = await db.select({ id: courts.id, name: courts.name }).from(courts).where(eq(courts.facilityId, owner.facilityId));
   return new Map(rows.map((c) => [c.id, c.name]));

@@ -50,7 +50,7 @@ export function initials(name: string): string {
 
 const compactCache = new Map<string, Intl.NumberFormat>();
 /** "$1.2M" style for chart labels and tight spaces. */
-export function formatCompactMoney(amount: number, currency: string): string {
+function formatCompactMoney(amount: number, currency: string): string {
   try {
     let f = compactCache.get(currency);
     if (!f) {

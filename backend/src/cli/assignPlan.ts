@@ -6,8 +6,8 @@ import { createMailer } from '../mail/mailer.ts';
 import { formatPrice } from '../modules/billing/service.ts';
 
 /**
- * Gives a facility a plan with the terms it has now, until there is an admin
- * screen for it. To go on with the terms a facility already has, use plan:renew.
+ * Gives a facility a plan with the terms it has now, as the Super Admin panel
+ * does. To go on with the terms a facility already has, use plan:renew.
  *
  *   npm run plan:assign -- owner@example.com "Club" active "Your name"
  * "trial" starts a new trial instead. The name is written down with the change.

@@ -1,8 +1,8 @@
 export type Appearance = 'system' | 'light' | 'dark';
 
-export const APPEARANCE_KEY = 'sportvenue.appearance';
+const APPEARANCE_KEY = 'sportvenue.appearance';
 
-export function isAppearance(v: unknown): v is Appearance {
+function isAppearance(v: unknown): v is Appearance {
   return v === 'system' || v === 'light' || v === 'dark';
 }
 
