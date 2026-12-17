@@ -26,7 +26,7 @@ beforeEach(async () => {
   await jo.patch('/api/facility', { timezone: zone });
   court = (await jo.post<Entity>('/api/courts', COURT)).id;
   customer = (await jo.post<Entity>('/api/customers', CUSTOMER)).id;
-  await t.billing.assign(JO, 'Club', 'ACTIVE', 'Anna Admin');
+  await t.assign(JO, 'Club', 'ACTIVE', 'Anna Admin');
   t.mails.length = 0;
 });
 afterAll(() => t.stop());
@@ -92,7 +92,7 @@ describe('the grace period and the end', () => {
     await t.decide(`update plans set grace_days = 2`);
     await renewsIn(-5);
     expect(await tryToBook()).toBe(201);
-    await t.billing.assign(JO, 'Club', 'ACTIVE', 'Anna Admin');
+    await t.assign(JO, 'Club', 'ACTIVE', 'Anna Admin');
     await renewsIn(-2);
     expect(await tryToBook()).toBe(201);
     await renewsIn(-3);
@@ -138,7 +138,7 @@ describe('going on', () => {
   test('renewed in time or during the grace period, the next period follows the last one', async () => {
     for (const days of [4, 0, -6]) {
       await renewsIn(days);
-      expect(await t.billing.renew(JO, 'Anna Admin')).toMatchObject({ renewsOn: await monthAfter(addDays(today(), days)), ended: false });
+      expect(await t.renew(JO, 'Anna Admin')).toMatchObject({ renewsOn: await monthAfter(addDays(today(), days)), ended: false });
     }
   });
 
@@ -146,7 +146,7 @@ describe('going on', () => {
     await renewsIn(-40);
     await jo.post('/api/billing/requests');
     expect(await tryToBook()).toBe('PLAN_ENDED');
-    expect(await t.billing.renew(JO, 'Anna Admin')).toMatchObject({ status: 'ACTIVE', renewsOn: await monthAfter(today()) });
+    expect(await t.renew(JO, 'Anna Admin')).toMatchObject({ status: 'ACTIVE', renewsOn: await monthAfter(today()) });
     expect(await tryToBook()).toBe(201);
     expect(await terms()).not.toHaveProperty('request');
     expect(await t.mailTo(JO)).toMatchObject({ subject: 'Your plan Club is renewed', text: expect.stringContaining('$120 per month. The next renewal is on') as string });
@@ -156,11 +156,11 @@ describe('going on', () => {
     await t.decide(`update plans set price = 500, courts_limit = 1, for_sign_ups = false, active = false`);
     await t.decide(`insert into plans (name, price, currency, interval, interval_count, trial_days, courts_limit, approved) values ('Pro', 300, 'USD', 'MONTH', 3, 14, 20, true)`);
     await renewsIn(-40);
-    expect(await t.billing.renew(JO, 'Anna Admin')).toMatchObject({ plan: 'Club', price: 120, courtsLimit: 6 });
+    expect(await t.renew(JO, 'Anna Admin')).toMatchObject({ plan: 'Club', price: 120, courtsLimit: 6 });
     expect(await tryToBook()).toBe(201);
 
     await renewsIn(-40);
-    expect(await t.billing.assign(JO, 'Pro', 'ACTIVE', 'Anna Admin')).toMatchObject({ plan: 'Pro', price: 300 });
+    expect(await t.assign(JO, 'Pro', 'ACTIVE', 'Anna Admin')).toMatchObject({ plan: 'Pro', price: 300 });
     const now = await terms();
     expect(now).toMatchObject({ plan: 'Pro', intervalCount: 3, courtsLimit: 20, ended: false });
     // A quarter.
@@ -170,18 +170,18 @@ describe('going on', () => {
   });
 
   test('a trial goes on as the paid plan, after the days that are left', async () => {
-    await t.billing.assign(JO, 'Club', 'TRIALING', 'Anna Admin');
+    await t.assign(JO, 'Club', 'TRIALING', 'Anna Admin');
     await renewsIn(5);
-    expect(await t.billing.renew(JO, 'Anna Admin')).toMatchObject({ status: 'ACTIVE', renewsOn: await monthAfter(addDays(today(), 5)) });
+    expect(await t.renew(JO, 'Anna Admin')).toMatchObject({ status: 'ACTIVE', renewsOn: await monthAfter(addDays(today(), 5)) });
   });
 
   test('every step is on record, and a facility without a plan has nothing to renew', async () => {
-    await t.billing.renew(JO, 'Ben Boss');
+    await t.renew(JO, 'Ben Boss');
     const { rows } = await t.owner.query<{ actor: string }>(`select actor from billing_changes where table_name = 'subscriptions' order by at desc limit 1`);
     expect(rows).toEqual([{ actor: 'Ben Boss' }]);
-    expect(await t.billing.renew('nobody@club.example', 'Ben Boss')).toBeNull();
+    expect(await t.renew('nobody@club.example', 'Ben Boss')).toBeNull();
     await t.decide(`update plans set approved = false`);
     await asOwner(t, 'sam@hilltop.example');
-    await expect(t.billing.renew('sam@hilltop.example', 'Ben Boss')).rejects.toThrow(/has no plan to renew/);
+    await expect(t.renew('sam@hilltop.example', 'Ben Boss')).rejects.toThrow(/has no plan to renew/);
   });
 });

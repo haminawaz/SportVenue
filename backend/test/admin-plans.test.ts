@@ -249,7 +249,7 @@ describe('renewal requests', () => {
     await ask();
     await admin.post(url('cancel'), { version: await version() });
     expect(await requests()).toMatchObject({ total: 1 });
-    await t.billing.renew(JO, 'Anna Admin');
+    await t.renew(JO, 'Anna Admin');
     expect(await requests()).toMatchObject({ total: 0 });
     expect(await requests('?status=ANSWERED')).toMatchObject({ total: 1 });
   });

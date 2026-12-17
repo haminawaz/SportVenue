@@ -91,7 +91,7 @@ describe('courts', () => {
   /** A plan with four courts. */
   const onPlan = async () => {
     await t.decide('update plans set approved = true');
-    await t.billing.assign(JO, 'Starter', 'ACTIVE', 'Anna Admin');
+    await t.assign(JO, 'Starter', 'ACTIVE', 'Anna Admin');
   };
 
   test('names are unique in any case, and the plan limits how many there are', async () => {

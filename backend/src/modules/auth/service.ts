@@ -1,7 +1,7 @@
 import type { Logger } from 'pino';
 
 import type { Config } from '../../config/env.ts';
-import { inTransaction, type Database } from '../../db/client.ts';
+import type { Database } from '../../db/client.ts';
 import { AppError, invalid } from '../../http/errors.ts';
 import type { Owner } from '../../http/owner.ts';
 import type { Background } from '../../lib/background.ts';
@@ -204,18 +204,6 @@ export async function createAuthService({ config, db, mailer, limits, background
       log.info({ event: replacedEmail ? 'email_changed' : 'email_verified', userId: user.id }, 'Email confirmed');
       if (replacedEmail) background.run('tell the old address', () => mailer.send(replacedEmail, emailChangedMessage()));
       return { status: user.status };
-    },
-
-    /**
-     * Lets in an owner who signed up, and emails them a link to choose their
-     * password. Waits for the mail server, so whoever runs it sees a failure.
-     * Null when nobody with this email is waiting.
-     */
-    async activate(email: string, actor = 'Owner approval') {
-      const user = await inTransaction(db, (tx) => repository.activateOwner(tx, { email }, actor));
-      if (!user) return null;
-      await welcome(user);
-      return { emailConfirmed: user.emailVerifiedAt !== null, plan: user.terms && { name: user.terms.plan, trialEnds: user.terms.renewsOn } };
     },
 
     /** A new email takes over only once the link sent to it is opened, so a typo or a stranger cannot lock the owner out. */

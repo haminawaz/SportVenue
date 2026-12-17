@@ -5,8 +5,10 @@ import pg from 'pg';
 
 import { buildApp } from '../../src/app.ts';
 import { readConfig } from '../../src/config/env.ts';
-import { createDatabase } from '../../src/db/client.ts';
+import { createDatabase, inTransaction } from '../../src/db/client.ts';
 import { seedSuperAdmin } from '../../src/modules/admin/seed.ts';
+import { activateOwner } from '../../src/modules/auth/repository.ts';
+import { findOffers } from '../../src/modules/billing/repository.ts';
 import type { Message } from '../../src/mail/mailer.ts';
 import { testEnv } from './env.ts';
 
@@ -118,6 +120,45 @@ export async function startApp(env: Record<string, string> = {}) {
     }
   }
 
+  /** The facility of the owner with this email, or null. */
+  async function facilityOf(email: string) {
+    const { rows } = await owner.query<{ id: string; facility_id: string }>('select id, facility_id from users where email = $1', [email]);
+    return rows[0] ?? null;
+  }
+
+  /**
+   * What the Super Admin panel does, but found by email: approves an owner who
+   * is waiting and emails the link to choose a password. Null when nobody with
+   * this email is waiting.
+   */
+  async function approve(email: string, actor = 'Owner approval') {
+    const found = await facilityOf(email);
+    const user = found && (await inTransaction(db, (tx) => activateOwner(tx, found.id, actor)));
+    if (!user) return null;
+    await auth.welcome(user);
+    return { emailConfirmed: user.emailVerifiedAt !== null, plan: user.terms && { name: user.terms.plan, trialEnds: user.terms.renewsOn } };
+  }
+
+  /** Gives a facility a plan by its name, with the code the panel uses. A failed email fails the call, so a test sees it. */
+  async function assign(email: string, planName: string, as: 'TRIALING' | 'ACTIVE', actor: string) {
+    const found = await facilityOf(email);
+    if (!found) return null;
+    const plan = (await findOffers(db)).find((p) => p.name.toLowerCase() === planName.toLowerCase());
+    if (!plan) throw new Error(`There is no plan "${planName}" that is approved and active.`);
+    const { terms, mailError } = await billing.assignTo(found.facility_id, plan, as, actor);
+    if (mailError) throw mailError as Error;
+    return terms;
+  }
+
+  /** Renews a facility on the terms it has, with the code the panel uses. */
+  async function renew(email: string, actor: string) {
+    const found = await facilityOf(email);
+    if (!found) return null;
+    const { terms, mailError } = await billing.renewFor(found.facility_id, actor);
+    if (mailError) throw mailError as Error;
+    return terms;
+  }
+
   // The migration creates no plan: the Super Admin makes the first one. The tests start from the one the demo had.
   if ((await owner.query('select 1 from plans')).rows.length === 0) {
     await decide(`insert into plans (name, price, currency, interval, trial_days, courts_limit, for_sign_ups, approved) values ('Starter', 79, 'USD', 'MONTH', 14, 4, true, false)`);
@@ -167,6 +208,9 @@ export async function startApp(env: Record<string, string> = {}) {
     get: (url: string, cookie?: string) => send({ url, cookie, headers: { origin: ORIGIN } }),
 
     decide,
+    approve,
+    assign,
+    renew,
 
     /** Gives background work time to finish, for checking that something was not sent. */
     settle: () => new Promise((resolve) => setTimeout(resolve, 150)),
@@ -230,7 +274,7 @@ export async function createVerifiedOwner(t: Harness, email: string) {
   };
   expectStatus(await t.post('/api/auth/register', newOwner(email)), 202);
   expectStatus(await t.post('/api/auth/verify-email', { token: await t.linkTo(email) }), 200);
-  await t.auth.activate(email);
+  await t.approve(email);
   expectStatus(await t.post('/api/auth/reset-password', { token: await t.linkTo(email), password: PASSWORD }), 204);
   await t.mailTo(email);
   await t.mailTo(OPERATOR);

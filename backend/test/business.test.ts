@@ -31,7 +31,7 @@ describe('the plan of a new facility', () => {
     await t.owner.query(`update facilities set created_at = now() - interval '20 days'`);
     expect((await t.owner.query('select * from subscriptions')).rows).toEqual([]);
     const today = todayIn('America/Chicago');
-    expect(await t.auth.activate(JO, 'Anna Admin')).toMatchObject({ plan: { name: 'Club', trialEnds: addDays(today, 30) } });
+    expect(await t.approve(JO, 'Anna Admin')).toMatchObject({ plan: { name: 'Club', trialEnds: addDays(today, 30) } });
 
     await t.empty();
     await t.decide(`update plans set name = 'Club', price = 990.50, currency = 'EUR', interval = 'YEAR', trial_days = 30, courts_limit = 1, approved = true`);
@@ -59,7 +59,7 @@ describe('the terms of a facility', () => {
     expect(await billing(jo)).toMatchObject({ status: 'NONE' });
 
     t.mails.length = 0;
-    expect(await t.billing.assign(JO, 'club', 'ACTIVE', 'Anna Admin')).toMatchObject({ plan: 'Club', price: 120 });
+    expect(await t.assign(JO, 'club', 'ACTIVE', 'Anna Admin')).toMatchObject({ plan: 'Club', price: 120 });
     const agreed = await billing(jo);
     expect(agreed).toMatchObject({ plan: 'Club', status: 'ACTIVE', price: 120, courtsLimit: 6, ended: false });
     // The owner is told, whatever their email settings.
@@ -68,14 +68,14 @@ describe('the terms of a facility', () => {
     await t.decide(`update plans set price = 500, courts_limit = 1, for_sign_ups = false, active = false`);
     await t.jobs.morning();
     expect(await billing(jo)).toEqual(agreed);
-    await expect(t.billing.assign(JO, 'Club', 'ACTIVE', 'Anna Admin')).rejects.toThrow(/approved and active/);
-    expect(await t.billing.assign('nobody@club.example', 'Club', 'ACTIVE', 'Anna Admin')).toBeNull();
+    await expect(t.assign(JO, 'Club', 'ACTIVE', 'Anna Admin')).rejects.toThrow(/approved and active/);
+    expect(await t.assign('nobody@club.example', 'Club', 'ACTIVE', 'Anna Admin')).toBeNull();
   });
 
   test('every change is written down with who made it, also one made by hand, and cannot be erased', async () => {
     await t.decide(`update plans set approved = true`, [], 'Ben Boss');
     await asOwner(t, JO);
-    await t.billing.assign(JO, 'Starter', 'ACTIVE', 'Anna Admin');
+    await t.assign(JO, 'Starter', 'ACTIVE', 'Anna Admin');
     await t.decide(`update subscriptions set price = 60`, [], 'Ben Boss');
     expect(await changes()).toMatchObject([
       { actor: 'Owner approval', before: null, after: { plan: 'Starter', status: 'TRIALING', price: 79 } },

@@ -171,14 +171,14 @@ export async function verifyEmail(db: Database, tokenHash: string) {
 /**
  * Lets a signed-up owner in, and starts their trial: waiting for approval does
  * not use it up. Without an approved plan for new facilities they have none
- * until somebody gives them one. Null when nobody with this email is waiting.
+ * until somebody gives them one. Null when this owner is not waiting.
  */
-export async function activateOwner(tx: Transaction, waiting: { email: string } | { id: string }, actor: string) {
+export async function activateOwner(tx: Transaction, id: string, actor: string) {
   const [user] = await tx
     .update(users)
     .set({ status: 'ACTIVE' })
-    // Somebody who was rejected by mistake can still be let in, by id.
-    .where('id' in waiting ? and(eq(users.id, waiting.id), inArray(users.status, ['PENDING', 'REJECTED'])) : and(eq(users.email, waiting.email), eq(users.status, 'PENDING')))
+    // Somebody who was rejected by mistake can still be let in.
+    .where(and(eq(users.id, id), inArray(users.status, ['PENDING', 'REJECTED'])))
     .returning({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, facilityId: users.facilityId });
   if (!user) return null;
   const plan = (await findTerms(tx, user.facilityId)) ? null : await findSignupPlan(tx);

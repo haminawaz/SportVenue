@@ -41,9 +41,9 @@ describe('signing up', () => {
     await t.post('/api/auth/forgot-password', { email: JO });
     expect((await t.mailTo(JO)).subject).toBe('Your SportVenue account is being reviewed');
 
-    expect(await t.auth.activate('nobody@club.example')).toBeNull();
-    expect(await t.auth.activate(JO)).toEqual({ emailConfirmed: true, plan: null });
-    expect(await t.auth.activate(JO)).toBeNull();
+    expect(await t.approve('nobody@club.example')).toBeNull();
+    expect(await t.approve(JO)).toEqual({ emailConfirmed: true, plan: null });
+    expect(await t.approve(JO)).toBeNull();
     const welcome = await t.linkTo(JO);
     expect((await t.post('/api/auth/reset-password', { token: welcome, password: PASSWORD })).status).toBe(204);
     expect(await me(await signIn(t, JO))).toBe(200);
@@ -53,7 +53,7 @@ describe('signing up', () => {
     const signUp = async (email: string) => {
       await t.post('/api/auth/register', newOwner(email));
       await t.post('/api/auth/verify-email', { token: await t.linkTo(email) });
-      await t.auth.activate(email);
+      await t.approve(email);
       return t.linkTo(email);
     };
     const token = await signUp(JO);
@@ -83,7 +83,7 @@ describe('signing up', () => {
   test('a password link stops working if the account goes back to waiting', async () => {
     await t.post('/api/auth/register', newOwner(JO));
     await t.post('/api/auth/verify-email', { token: await t.linkTo(JO) });
-    await t.auth.activate(JO);
+    await t.approve(JO);
     const token = await t.linkTo(JO);
     expect((await t.get(`/api/auth/reset-password/${token}`)).status).toBe(200);
     await t.owner.query("update users set status = 'PENDING' where email = $1", [JO]);

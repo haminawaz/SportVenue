@@ -37,7 +37,7 @@ if (config.production) {
   findUndecided(db)
     .then(({ unapproved, facilitiesWithoutPlan }) => {
       if (unapproved.length > 0) log.warn({ settings: unapproved }, 'These business settings are placeholders from the demo that nobody has approved');
-      if (facilitiesWithoutPlan > 0) log.warn({ facilitiesWithoutPlan }, 'Some facilities have no plan, so no limits and no end: give them one with plan:assign');
+      if (facilitiesWithoutPlan > 0) log.warn({ facilitiesWithoutPlan }, 'Some facilities have no plan, so no limits and no end: give them one in the Super Admin panel');
     })
     .catch((err: unknown) => log.error({ err }, 'Could not check the business settings'));
 }

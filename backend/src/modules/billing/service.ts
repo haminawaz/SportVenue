@@ -60,12 +60,6 @@ export function createBillingService({ config, db, mailer, limits, notifications
     return { terms, mailError };
   }
 
-  /** For the commands, where a person waits for the answer and should see that the email failed. */
-  const orThrow = ({ terms, mailError }: Awaited<ReturnType<typeof change>>) => {
-    if (mailError) throw mailError as Error;
-    return terms;
-  };
-
   const assignTo = (facilityId: string, plan: repository.Plan, as: 'TRIALING' | 'ACTIVE', actor: string, options?: ChangeOptions) =>
     change(
       facilityId,
@@ -142,23 +136,7 @@ export function createBillingService({ config, db, mailer, limits, notifications
       return (await repository.findRequest(db, owner))!;
     },
 
-    /** For whoever runs SportVenue. Tells the owner what their terms are now. Null when there is no such owner. */
-    async assign(email: string, planName: string, as: 'TRIALING' | 'ACTIVE', actor: string) {
-      const facilityId = await repository.findFacilityOf(db, email);
-      if (!facilityId) return null;
-      const plan = (await repository.findOffers(db)).find((p) => p.name.toLowerCase() === planName.toLowerCase());
-      if (!plan) throw new Error(`There is no plan "${planName}" that is approved and active.`);
-      return orThrow(await assignTo(facilityId, plan, as, actor));
-    },
-
-    /** For whoever runs SportVenue, once a payment has arrived. The facility keeps the terms it has. */
-    async renew(email: string, actor: string) {
-      const facilityId = await repository.findFacilityOf(db, email);
-      if (!facilityId) return null;
-      return orThrow(await renewFor(facilityId, actor));
-    },
-
-    // The same for the Super Admin panel, by facility, with its audit entry in the same transaction.
+    // For the Super Admin panel, by facility, with its audit entry in the same transaction.
     assignTo,
     renewFor,
     cancelFor,

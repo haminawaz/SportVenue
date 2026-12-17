@@ -82,7 +82,7 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 
 - Plans, prices, trial lengths, limits and opportunity rules are rows in PostgreSQL (`plans`, `opportunity_rules`), managed in the Super Admin panel. Never put such a value in code, in config or in an app. The demo in `WebApp/src/dev/mockServer/` is the only exception.
 - `approved = false` marks a placeholder. Never show its price to an owner, and never describe it as a decision.
-- A facility's own terms are in `subscriptions`. Once `terms_fixed_at` is set, only an explicit change by the Super Admin, in the panel or with a command, may alter them. Editing or switching off a plan must not.
+- A facility's own terms are in `subscriptions`. Once `terms_fixed_at` is set, only an explicit change by the Super Admin in the panel may alter them. Editing or switching off a plan must not.
 - Nothing charges a card. Never add real charging without explicit authorization.
 
 ## Logging and monitoring

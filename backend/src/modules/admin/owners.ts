@@ -200,7 +200,7 @@ export function createOwnersAdmin({ db, auth, mailer }: Dependencies) {
     async approve(admin: Admin, id: string) {
       const user = await inTransaction(db, async (tx) => {
         const before = await lockOwner(tx, id);
-        const activated = await activateOwner(tx, { id }, actorName(admin));
+        const activated = await activateOwner(tx, id, actorName(admin));
         if (!activated) throw refuse(before.status);
         const { terms } = activated;
         await record(tx, admin, {

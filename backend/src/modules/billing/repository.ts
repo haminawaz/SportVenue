@@ -160,12 +160,6 @@ export const findInvoices = (db: Db, facilityId: string) =>
     .orderBy(desc(invoices.issuedOn), desc(invoices.id))
     .limit(60);
 
-/** For whoever runs SportVenue, who knows an owner by their email. */
-export async function findFacilityOf(db: Db, email: string) {
-  const [row] = await db.select({ facilityId: users.facilityId }).from(users).where(eq(users.email, email));
-  return row?.facilityId ?? null;
-}
-
 /** What needs a decision of whoever runs SportVenue. */
 export async function findUndecided(db: Database) {
   const [unapproved, [withoutPlan]] = await Promise.all([

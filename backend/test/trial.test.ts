@@ -75,7 +75,7 @@ describe('before the end', () => {
     await endsIn(7);
     await morning();
     expect(mailed()).toEqual(['Your trial ends in 1 day', 'Your trial ends in 7 days']);
-    await t.billing.assign(JO, 'Club', 'ACTIVE', 'Anna Admin');
+    await t.assign(JO, 'Club', 'ACTIVE', 'Anna Admin');
     await endsIn(0);
     await morning();
     expect(mailed()).toHaveLength(2);
@@ -187,7 +187,7 @@ describe('going on', () => {
     const secret = (await t.owner.query<Entity>(`select id from plans where name = 'Secret'`)).rows[0]!.id;
     expect((await jo.try('POST', '/api/billing/requests', { planId: secret })).json()).toMatchObject({ code: 'VALIDATION' });
 
-    await t.billing.assign(JO, 'Pro', 'ACTIVE', 'Anna Admin');
+    await t.assign(JO, 'Pro', 'ACTIVE', 'Anna Admin');
     const now = await jo.get('/api/billing/subscription');
     expect(now).toMatchObject({ plan: 'Pro', status: 'ACTIVE', ended: false, courtsLimit: 20 });
     expect(now).not.toHaveProperty('request');

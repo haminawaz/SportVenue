@@ -42,7 +42,8 @@ backend/
   scripts/                 setup-database.sql: roles, database, privileges
   src/
     server.ts              starts the process, shuts down cleanly
-    app.ts                 builds the Express app: middleware and routes, in order
+    app.ts                 builds the Express app: logging, the Super Admin's API, the owners' API, errors
+    routes.ts              the owners' API: open routes, the session guard, then every module, in order
     config/env.ts          reads and validates the environment once
     db/                    pool, Drizzle client, migration runner
     db/schema/             one file per table
@@ -50,7 +51,7 @@ backend/
     jobs/                  what runs on a schedule
     lib/                   tokens, rate limits, background tasks, local time, money
     mail/                  mail transport and the message texts
-    cli/                   commands: seedAdmin, activateOwner, assignPlan, renewPlan
+    cli/                   seedAdmin: the one command, which creates the Super Admin
     modules/admin/         the Super Admin's part, under /api/admin: own session, owners, terms, renewal requests, plans, rules, audit log
     modules/auth/          accounts, sessions, emailed links, the owner's profile
     modules/facility/      profile, booking settings, opening hours
@@ -71,7 +72,7 @@ backend/
   test/                    integration tests against a real PostgreSQL
 ```
 
-A new module adds a folder under `src/modules` and one `app.use` line in `app.ts`, below the session guard. Routes only read the request, call the service and answer. Rules and transactions are in the service, queries in the repository. A module leaves out a layer it does not need: `health` has only a route, `export` streams from `datasets.ts`, and `admin` keeps the queries of each area next to its decisions.
+A new module adds a folder under `src/modules` and one `router.use` line in `routes.ts`, below the session guard. Routes only read the request, call the service and answer. Rules and transactions are in the service, queries in the repository. A module leaves out a layer it does not need: `health` has only a route, `export` streams from `datasets.ts`, and `admin` keeps the queries of each area next to its decisions.
 
 ### Libraries
 
@@ -251,8 +252,8 @@ How a kind is worked out is one function in `detect.ts`. To work it out differen
 | The owner is approved | Gets the plan with `for_sign_ups`, if it is approved and active: its terms are copied, and the trial starts that day |
 | ... and there is no such plan | Gets no plan. Billing says so, nothing is limited, nothing ends, and the server's log counts these facilities |
 | A plan is approved, edited or switched off | None. Nobody gets it, loses it or sees other terms, also not those without a plan |
-| Renewed, in the panel or with `plan:renew` | That facility goes on with the terms it has, also when the plan has changed or is off. Renewed before the end, the new period follows the old one. After it, it starts today |
-| Given a plan, in the panel or with `plan:assign` | That facility gets the plan's terms as they are now, and an email and a notification that say what they are |
+| Renewed in the panel | That facility goes on with the terms it has, also when the plan has changed or is off. Renewed before the end, the new period follows the old one. After it, it starts today |
+| Given a plan in the panel | That facility gets the plan's terms as they are now, and an email and a notification that say what they are |
 | Cancelled in the panel | Everything works until `renews_on`, then it ends without days of grace. What was agreed stays, so it can be renewed later. The owner gets an email and a notification |
 | The owner is suspended or reactivated | None. Dates keep running |
 | The owner asks to renew or for another plan | None. The request is saved, emailed to `OPERATOR_EMAIL` and listed in the panel. See [Renewal requests](#renewal-requests) |
@@ -383,7 +384,7 @@ Three layers, all server-side:
 
 ### Who can do what
 
-The order of `app.ts` decides. The few public routes come first, then the guard from `http/authenticate.ts`, then everything else. A route added below the guard needs a valid session, and so does an address that does not exist.
+The order of `routes.ts` decides. The few public routes come first, then the guard from `http/authenticate.ts`, then everything else. A route added below the guard needs a valid session, and so does an address that does not exist.
 
 Handlers get the user and facility from `ownerOf(req)`, which reads only the session. They never take a user id or facility id from the client to decide whose data it is.
 
@@ -434,7 +435,7 @@ Attempts are counted before the password is checked, so many requests at once ca
 
 - The form saves the owner, the facility and its opening hours (8 AM to 10 PM every day, to be changed). The account has no password and no plan.
 - Approval starts the trial, so waiting for it does not use the trial up.
-- **The Super Admin approves**, in the panel or with `npm run owner:activate -- EMAIL`. Both run `activateOwner()` in `modules/auth/repository.ts`.
+- **The Super Admin approves** in the panel, which runs `activateOwner()` in `modules/auth/repository.ts`.
 - The Super Admin can also say no: the account is then `REJECTED`. See [Letting owners in](#letting-owners-in).
 - Approval emails a link that works for 7 days. It works once, holds 256 random bits, and only its hash is stored. Opening it and choosing a password also confirms the address. If it has expired, "Forgot password?" sends a new one.
 - **Nobody can sign up with someone else's address and keep a password for it**, because only the emailed link sets one.
@@ -498,14 +499,14 @@ PENDING ── approve ──> ACTIVE ── suspend ──> DISABLED ── rea
 ```
 
 - Each decision locks the account, so two at the same moment happen once. The second gets `409`.
-- Approval runs the same code as `owner:activate`: the trial starts that day.
+- The trial starts on the day of approval.
 - A rejected owner gets a short email without the reason. So do later attempts to sign up or to reset the password with that address, and none of them opens anything.
 - Suspending ends every session of the owner. Data and terms are not touched.
 - "Inactive" is not a state of its own. The panel calls `DISABLED` "Suspended".
 
 ### Changing terms
 
-The rules are in `modules/billing`, for the panel and the commands alike. The panel adds two things in the same transaction: an entry in the audit log, and a check that the terms are still the ones that were on the screen (`version`). Without that check, two clicks on "Renew" would add two periods.
+The rules are in `modules/billing`. The panel adds two things in the same transaction: an entry in the audit log, and a check that the terms are still the ones that were on the screen (`version`). Without that check, two clicks on "Renew" would add two periods.
 
 If the email to the owner cannot be sent, the decision stands and the answer says `emailSent: false`, so that somebody can tell them.
 
@@ -519,10 +520,10 @@ owner: "Ask to renew", or asks for another plan ──> open ── renewed, or 
 
 An owner asks under "Renew or change plan" in the web app. That saves a row in `plan_requests` and changes nothing else. The panel lists the requests under Renewal Requests, with who waits the longest first.
 
-- **Renewing or giving a plan is the answer.** It closes the request in the same transaction, in the panel and with `plan:renew` and `plan:assign` alike. Cancelling a subscription does not close one.
+- **Renewing or giving a plan is the answer.** It closes the request in the same transaction. Cancelling a subscription does not close one.
 - **Asking for the plan they have is a request to renew.** The web app sends the id of that plan while it is on offer, and none once it is not. `requestedPlan` in `modules/admin/owners.ts` treats both the same.
 - **A request is answered once, and never unseen.** The panel sends back when the request on the screen was made (`requestedAt`), next to the `version` of the terms. If the owner has asked again since, the answer is refused and the new request stays open. The row is locked meanwhile, so a request that comes in at that very moment is not lost either.
-- **The entry in the audit log names the request**: the plan that was asked for, by whom and when. The commands do not write to that log.
+- **The entry in the audit log names the request**: the plan that was asked for, by whom and when.
 - The web app shows what a plan costs today, also next to "Ask to renew", while renewing keeps the agreed terms. The panel says so when the two differ. Giving the plan again, with "Change plan", applies today's terms.
 - For an answered request, the list shows the plan the facility has today, not the one it had then. The history of the subscription has that.
 
@@ -530,7 +531,7 @@ An owner asks under "Renew or change plan" in the web app. That saves a row in `
 
 Every decision writes one row to `admin_audit_log` in the same transaction: who, what, about whom, before and after, and the reason if there is one. If the entry cannot be saved, nothing changes. Rows cannot be changed or deleted, not even by the owner of the tables. Only the panel can read them.
 
-`billing_changes` is the second record. A trigger writes it for every change to plans and terms, also for those made with a command or with SQL.
+`billing_changes` is the second record. A trigger writes it for every change to plans and terms, also for those made with SQL.
 
 ## Errors and logs
 

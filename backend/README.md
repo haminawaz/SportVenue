@@ -68,12 +68,7 @@ Running the command again changes nothing, also with another email or password. 
 ### Create the first owner
 
 1. Open `http://localhost:3000/request-demo` and fill in the "Get started" form. This creates the owner, who is not active yet.
-2. Approve the owner in the panel, under Approvals. Without the panel, this does the same:
-
-   ```bash
-   npm run owner:activate -- you@example.com "Your name"
-   ```
-
+2. Approve the owner in the panel, under Approvals.
 3. Open the link in the email "Your SportVenue account is active", choose a password and log in.
 
 Without a mail server, emails are written to `.outbox/` as text files, so open the newest one there.
@@ -98,12 +93,9 @@ The plan for new facilities and the limits for opportunities are in the tables `
 | `npm run db:migrate` | Applies new migrations |
 | `npm run db:migrate:deploy` | The same, from the compiled code, for production |
 | `npm run admin:seed` | Creates the one Super Admin account, if there is none. With `-- --reset-password` it replaces a lost password |
-| `npm run owner:activate -- EMAIL "Your name"` | Approves an owner who signed up, starts their trial and emails them a link to choose a password |
-| `npm run plan:renew -- EMAIL "Your name"` | Renews a facility on the terms it has, once its payment has arrived. Also turns a trial into the paid plan |
-| `npm run plan:assign -- EMAIL "Plan" active "Your name"` | Gives a facility a plan with the terms that plan has now. `trial` instead of `active` starts a new trial |
-| `admin:seed:deploy`, `owner:activate:deploy`, `plan:renew:deploy`, `plan:assign:deploy` | The same, from the compiled code, for production |
+| `npm run admin:seed:deploy` | The same, from the compiled code, for production |
 
-The panel does what the `owner` and `plan` commands do, and more. They stay for when the panel is not at hand. Only the panel writes to the audit log. Both write to `billing_changes`.
+Approving owners, renewing and giving plans happen only in the panel, which writes each decision to the audit log.
 
 ### Change the schema
 
