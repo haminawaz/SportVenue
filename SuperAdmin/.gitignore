@@ -17,6 +17,7 @@ next-env.d.ts
 npm-debug.log*
 .vercel
 
-# env files: only the one for development, which holds no secret, is committed
+# env files: only those for development and production, which hold no secret, are committed
 .env*
 !.env.development
+!.env.production

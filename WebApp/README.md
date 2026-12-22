@@ -33,12 +33,12 @@ Only `NEXT_PUBLIC_*` variables reach the browser, so none of them may hold a sec
 | Variable | Purpose |
 | --- | --- |
 | `NEXT_PUBLIC_API_URL` | Base URL of the live SportVenue API (`../backend`), without a path. Empty means mock mode. Also added to the CSP `connect-src`. |
-| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mock server, `0` forces the live API. `.env.development` sets `0`. `.env.production` sets `1`, so that a demo deployment works without a server. |
+| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mock server, `0` forces the live API. `.env.development` and `.env.production` set `0`. A demo deployment without a server sets `1` at its host. |
 | `NEXT_PUBLIC_SITE_URL` | The production address, for example `https://example.com`. **Required before launch**: canonical URLs, the sitemap, Open Graph images, JSON-LD and `llms.txt` links are absolute only once it is set. On Vercel, `VERCEL_PROJECT_PRODUCTION_URL` is used when it is missing. |
 
 ## Go live
 
-**A production build shows demo data until you change two settings.** At the host, set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL` to the API's address, then build again: both are fixed at build time.
+**Fill in `.env.production` before building**: `NEXT_PUBLIC_API_URL` (the API's address) and `NEXT_PUBLIC_SITE_URL` (the site's). Values set at the host win over the file. All are fixed at build time, so build again after a change. With mock data off, the build stops while `NEXT_PUBLIC_API_URL` is empty.
 
 With the live API, the session is an `HttpOnly` cookie, so no token is kept in the browser's storage. The web app and the API must share a site, such as `app.example.com` and `api.example.com`, or the browser will not send the cookie.
 

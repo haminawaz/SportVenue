@@ -4,9 +4,10 @@
 *.tsbuildinfo
 npm-debug.log*
 
-# Secrets. Only the example, which holds placeholders, is committed.
+# env files: only those for development and production, which hold no secret, are committed
 .env*
-!.env.example
+!.env.development
+!.env.production
 
 # Emails written to disk in development. They contain live sign-in links.
 /.outbox

@@ -25,7 +25,7 @@ You need Node.js 22.12 or newer and PostgreSQL. It was tested with PostgreSQL 17
 
    On Windows, `psql` is in `C:\Program Files\PostgreSQL\17\bin`.
 
-3. Copy `.env.example` to `.env`, and put the two passwords where it says `CHANGE_ME`.
+3. Copy `.env.development` to `.env`, and put the two passwords where it says `CHANGE_ME`. Git ignores `.env`.
 
 4. Create the tables, then start the server.
 
@@ -312,4 +312,4 @@ The server runs them itself, once a minute. There is nothing to install, and sev
 8. **Run it as a long-lived process.** It sends emails after answering and runs the scheduled jobs, so a platform that stops the process between requests would lose both. On `SIGTERM` it finishes open requests and emails first.
 9. **Decide on the plan and the opportunity rules**, in the panel. See [Plans and opportunity rules](#plans-and-opportunity-rules). The log names the ones that are still placeholders.
 10. **Back up the database**, and practise restoring it. Nothing here does that for you.
-11. **Turn off mock data in the web app.** `WebApp/.env.production` switches it on, so that demo deployments work without a server. For the real site, set `NEXT_PUBLIC_USE_MOCKS=0` and `NEXT_PUBLIC_API_URL` at the host, then rebuild.
+11. **Point the web app and the panel at this server.** Fill in `NEXT_PUBLIC_API_URL` in `WebApp/.env.production` and `SuperAdmin/.env.production`, or at their hosts, then build them. This server's own settings are listed in `backend/.env.production`. That file is committed, so set the passwords only at the host.

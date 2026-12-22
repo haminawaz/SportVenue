@@ -44,7 +44,7 @@ The owners' app runs next to it on `http://localhost:3000`.
 | --- | --- |
 | `NEXT_PUBLIC_API_URL` | The address of the backend, without a path. Required for a build |
 
-It is built into the pages, so build again after a change. `.env.development` has the value for local development. For another one on your computer, use `.env.local`, which Git ignores.
+It is built into the pages, so build again after a change. `.env.development` has the value for local development, `.env.production` the one for the live panel. For another one on your computer, use `.env.local`, which Git ignores.
 
 Everything in these files can be read in the browser. **Never put a password or another secret in them.**
 
@@ -103,7 +103,7 @@ src/__tests__/       tests, with a fake backend in support.tsx
 ## Deploy
 
 1. Give the panel an address on the same site as the API, such as `admin.example.com` for `api.example.com`. Browsers do not send the session cookie between unrelated domains.
-2. Set `NEXT_PUBLIC_API_URL` to the API's address and build. The build stops without it.
+2. Set `NEXT_PUBLIC_API_URL` to the API's address, in `.env.production` or at the host, and build. The build stops without it.
 3. Set `ADMIN_ORIGIN` in the backend to the panel's address, and restart it.
 4. Serve it over HTTPS.
 5. If the host can do it, let only a VPN or known addresses reach the panel. There is no second factor.

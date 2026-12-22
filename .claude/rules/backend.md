@@ -93,7 +93,7 @@ Server-side items below (database, password hashing, CORS, rate limiting, CSRF, 
 ## Production configuration and exposed files
 
 - Production has debug mode, verbose errors, dev endpoints, unnecessary services and insecure defaults turned off.
-- Mocks turn on when `NEXT_PUBLIC_USE_MOCKS` is `1`, as in the committed `WebApp/.env.production`, and when `NEXT_PUBLIC_API_URL` is unset (meant for demos). Before a real launch, confirm production points at the live API with mocks off.
+- Mocks turn on when `NEXT_PUBLIC_USE_MOCKS` is `1` (set at a demo deployment's host), and when `NEXT_PUBLIC_API_URL` is unset and mocks are not turned off. The committed `WebApp/.env.production` turns them off. Before a real launch, confirm `NEXT_PUBLIC_API_URL` points at the live API.
 - Nothing sensitive is publicly reachable: `.env`, source maps, backups, logs, `.git`, database dumps, config files, private uploads.
 - File, database and backup permissions follow least privilege. Protect sensitive operations, backups and uploads.
 
