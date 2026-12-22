@@ -1,7 +1,7 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type IRouter, type RequestHandler } from 'express';
-import helmet from 'helmet';
+import helmetModule, { type HelmetOptions } from 'helmet';
 import type { Logger } from 'pino';
 
 import { ipKey, type RequestLimiter } from '../lib/rateLimits.ts';
@@ -9,6 +9,9 @@ import { AppError, unsupportedMediaType } from './errors.ts';
 import type { SessionCookie } from './sessionCookie.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// Vercel's compiler reads helmet's CommonJS types, where the default import is the module and not the function.
+const helmet = ('default' in helmetModule ? helmetModule.default : helmetModule) as (options?: Readonly<HelmetOptions>) => RequestHandler;
 
 /** Express leaves the address out only when the connection is already closed. */
 export const clientIp = (req: { ip?: string }) => req.ip ?? 'unknown';
